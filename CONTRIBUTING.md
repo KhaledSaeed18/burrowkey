@@ -53,5 +53,5 @@ All four must pass before a pull request is reviewed.
 
 ## License
 
-Contributions are dual licensed under MIT and Apache-2.0, as described in the
+Contributions are licensed under Apache-2.0, as described in the
 [README](README.md#license).
