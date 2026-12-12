@@ -255,7 +255,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
         let target = &kept[index];
         let restored = offer.points[index].clone();
 
-        // Step 3.
         let key = u.opened.key;
         let secret_key = u.opened.secret_key;
         let device = DeviceId(random_id()?);

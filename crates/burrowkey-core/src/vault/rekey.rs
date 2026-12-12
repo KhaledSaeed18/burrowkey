@@ -47,7 +47,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
         }
         let password = Password::normalize(password).map_err(VaultError::Password)?;
 
-        // Step 1.
         let device = DeviceId(random_id()?);
         let vk = VaultKey::generate()?;
         let s = SecretKey::generate()?;
@@ -84,7 +83,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
             local.write_pending(&pending)?;
             local.write_device_id(&device)?;
             write_next(parts, &key, &s)?;
-            // Step 2.
             confirm_kit(confirm, &r, 1, &parts.vault_id)?;
             // Step 3, up to the commit.
             tree.place_header(&device, &key.header)?;
@@ -106,7 +104,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
             }
         };
 
-        // Step 4.
         finish(parts, &device, &key, &s, &m, 1, false).map_err(|_| VaultError::ChangeInterrupted)?;
         Ok(Vault {
             parts,
@@ -198,7 +195,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
         };
         let kdf_params = req.kdf_params.unwrap_or(current.header.kdf_params());
 
-        // Step 1.
         local.remove(SE_SLOT)?;
         let vk = VaultKey::generate()?;
         let s = SecretKey::generate()?;
@@ -272,7 +268,6 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
         };
         let key = &self.session.key;
         let finished = finish(parts, &device, key, &s, &self.session.tip, kit_epoch, false).is_ok();
-        // Step 9.
         let cleaned_up = finished && tree.remove_older_epochs(to_epoch, &device).is_ok();
         Ok(RekeyReport {
             epoch: to_epoch,
@@ -309,7 +304,6 @@ fn prepare<V: Storage, L: Storage, D: DeviceSealer>(
     parts.local().write_pending(pending)?;
     write_next(parts, new.key, new.secret_key)?;
 
-    // Step 3.
     if pending.kit_replaced {
         confirm_kit(confirm, new.recovery_code, to_epoch, &parts.vault_id)?;
     }
@@ -333,7 +327,6 @@ fn prepare<V: Storage, L: Storage, D: DeviceSealer>(
         moved.insert((item_id, rev_id), (hash, keys::sha256(&revision.cbor)));
     }
 
-    // Step 5.
     tree.place_header(device, &new.key.header)?;
 
     // Step 6: verify from disk. Both copies read back; both slots open with

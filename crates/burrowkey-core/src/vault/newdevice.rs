@@ -65,7 +65,6 @@ pub(super) fn adopt<V: Storage, L: Storage, D: DeviceSealer>(
     seal_secret_key(parts, &opened.key, &opened.secret_key)?;
     repair_header_copies(parts, &device, &found, notices)?;
 
-    // Step 4.
     let mut body = chosen
         .body
         .adopt(chosen.device_id, chosen.gen, chosen.hash, opts.now);
@@ -77,7 +76,6 @@ pub(super) fn adopt<V: Storage, L: Storage, D: DeviceSealer>(
         .ok_or(VaultError::Invalid("manifest generation overflow"))?;
     let tip = tree.put_manifest(&opened.key, &device, gen, body)?;
 
-    // Step 5.
     advance_hwm(parts, &device, &opened.key, &tip, kit.epoch_issued)?;
     ensure_se_slot(parts, &opened.key)?;
     notices.push(Notice::NotCheckedForRollback);

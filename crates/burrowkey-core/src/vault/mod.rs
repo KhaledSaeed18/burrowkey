@@ -74,10 +74,6 @@ pub use verify::{verify_hashes, Problem, VerifyReport};
 
 use store::{EpochKey, Loaded, VaultTree};
 
-// ---------------------------------------------------------------------------
-// Identity and inputs
-// ---------------------------------------------------------------------------
-
 /// `vault_id`: 16 random bytes, the directory name of both trees (§3).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VaultId(pub [u8; 16]);
@@ -328,10 +324,6 @@ impl Change {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Outcomes
-// ---------------------------------------------------------------------------
-
 /// Something the user must be told after an open. Each variant names the
 /// message of the specification it stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -460,10 +452,6 @@ pub struct RekeyReport {
     /// Step 9 completed. If not, the next open finishes it.
     pub cleaned_up: bool,
 }
-
-// ---------------------------------------------------------------------------
-// The open vault
-// ---------------------------------------------------------------------------
 
 /// An open vault: the keys of the current epoch and the manifest this
 /// device's chain ends in. It borrows its [`Parts`], so a failed open can

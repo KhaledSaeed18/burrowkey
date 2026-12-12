@@ -307,10 +307,6 @@ fn open_with_hwm<V: Storage, L: Storage, D: DeviceSealer>(
     })))
 }
 
-// ---------------------------------------------------------------------------
-// §11.3
-// ---------------------------------------------------------------------------
-
 /// §11.3: the newest manifest of this device's chain, checked against
 /// `hwm`. Considers names of `hwm.epoch` at or above `hwm.gen`, at most
 /// [`MAX_MANIFESTS_TRIED`] of them (§10).
@@ -398,10 +394,6 @@ pub(super) fn hwm_at(
     }
 }
 
-// ---------------------------------------------------------------------------
-// §11.6
-// ---------------------------------------------------------------------------
-
 enum Others {
     None,
     Continuation(Box<Loaded>),
@@ -488,10 +480,6 @@ fn continue_from<V: Storage, L: Storage, D: DeviceSealer>(
     advance_hwm(parts, device, key, &m, kit_epoch)?;
     Ok(m)
 }
-
-// ---------------------------------------------------------------------------
-// Unlocking (§5.2, §4.3, §4.4)
-// ---------------------------------------------------------------------------
 
 /// A sealed record of the local tree, if it is present, readable and
 /// belongs to the header `(epoch, header_hash)`.
@@ -595,10 +583,6 @@ fn unlock_touch_id<V: Storage, L: Storage, D: DeviceSealer>(
         secret_key: unlocked.secret_key,
     })
 }
-
-// ---------------------------------------------------------------------------
-// Repairs
-// ---------------------------------------------------------------------------
 
 /// §5: rewrites a missing or damaged header copy from the good one.
 pub(super) fn repair_header_copies<V: Storage, L: Storage, D: DeviceSealer>(

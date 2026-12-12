@@ -44,7 +44,6 @@ pub enum ObjectCheck {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum VaultError {
-    // ----- credentials (§5.2) -----
     /// "Wrong password or damaged vault": any failure of §5.2 steps 2 to 6,
     /// whatever the cause. Uniform on purpose.
     WrongCredentialsOrDamaged,
@@ -76,7 +75,6 @@ pub enum VaultError {
     /// The kit type-back was abandoned or did not match; nothing changed.
     KitNotConfirmed,
 
-    // ----- refusals (§10, §11) -----
     /// Nothing at or above the high-water mark authenticates: the vault tree
     /// was rolled back or damaged. `restore --accept-older` is the way
     /// through (§11.3 row 4).
@@ -103,7 +101,6 @@ pub enum VaultError {
     /// step 3).
     NeedsChoice,
 
-    // ----- restore (§11.5) and backup -----
     /// The newest state with every item present is the one this device
     /// already has: there is nothing older to go back to.
     NothingToRestore,
@@ -119,7 +116,6 @@ pub enum VaultError {
     /// nothing was overwritten.
     BackupConflict,
 
-    // ----- state of this device -----
     /// No vault here.
     NoVault,
     /// Creation was interrupted before its commit; both trees were deleted.
@@ -143,7 +139,6 @@ pub enum VaultError {
     /// The vault was opened read-only because another chain diverged (§11.6).
     ReadOnly,
 
-    // ----- items -----
     NoSuchItem,
     NoSuchRevision,
     /// An object named by the manifest is missing; `restore --accept-older`
@@ -166,7 +161,6 @@ pub enum VaultError {
     /// The vault needs a newer version of burrowkey (§7 `min_reader`).
     NeedsNewerReader,
 
-    // ----- environment -----
     /// The storage failed (disk full, I/O error, refused path).
     Storage(FsError),
     /// The OS random source failed.

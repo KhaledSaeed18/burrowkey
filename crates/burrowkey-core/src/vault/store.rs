@@ -186,8 +186,6 @@ impl<'a, V: Storage> VaultTree<'a, V> {
             && self.store.list_dirs(&rel(OBJECTS)?)?.is_empty())
     }
 
-    // ----- headers (§5) -----
-
     /// Canonical header file names, both copies, any epoch.
     pub fn header_names(&self) -> Result<Vec<HeaderName>, VaultError> {
         Ok(self
@@ -296,8 +294,6 @@ impl<'a, V: Storage> VaultTree<'a, V> {
         }
         Ok(())
     }
-
-    // ----- manifests (§7) -----
 
     /// Device directories under `manifests/` whose names are device IDs.
     pub fn device_dirs(&self) -> Result<Vec<DeviceId>, VaultError> {
@@ -467,8 +463,6 @@ impl<'a, V: Storage> VaultTree<'a, V> {
         Ok(())
     }
 
-    // ----- objects (§6) -----
-
     /// Places an object file under its content hash (§8 step 3).
     pub fn put_object(&self, device: &DeviceId, file: &[u8]) -> Result<Hash32, VaultError> {
         let hash = envelope::object_hash(file);
@@ -599,7 +593,6 @@ impl<'a, V: Storage> VaultTree<'a, V> {
         Ok(())
     }
 
-    /// Removes a manifest file by name.
     pub fn remove_manifest(&self, device: &DeviceId, name: &str) -> Result<(), VaultError> {
         self.store
             .remove(&rel(&format!("{}/{name}", manifest_dir(device)))?)?;

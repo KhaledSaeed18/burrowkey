@@ -29,7 +29,6 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
             return Err(VaultError::ReadOnly);
         }
 
-        // Step 1.
         if local.pending()?.is_some() {
             return Err(VaultError::ChangePending);
         }
@@ -44,7 +43,6 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
         // longer the current head.
         let planned = plan(&tip, change, device, now)?;
 
-        // Step 3.
         let cbor = planned.record().to_cbor_bytes()?;
         let file = seal_object(
             &key.object_root(&parts.vault_id),
@@ -86,7 +84,6 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
         };
         self.session.tip = m.clone();
 
-        // Step 5.
         let hwm_written = local
             .write_hwm(&hwm_at(&parts.vault_id, &device, key, &m, hwm.kit_epoch))
             .is_ok();
