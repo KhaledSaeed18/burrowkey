@@ -9,7 +9,7 @@ What the format has been checked by. Every test count in this document and in `T
 - **Backup and install on a new Mac** (§11.9) have separate crash tests in `vault/tests/backup.rs`: 740 and 964 cases, four crash modes, a narrower oracle (§15 item 9), no failures.
 - **Tamper tests** (`vault/tests/tamper.rs`, `vault/tests/recovery.rs`) cover planted, removed, swapped and damaged files and rollbacks. `verify` (§11.7) is read-only and is covered there; it is not crash-injected.
 - **The command line** (`crates/bur/tests/crash.rs`): `bur backup`, `bur restore DIR` and `bur restore --accept-older` are killed at every change they make to disk, through the real binary, about 260 points in all. This is a killed process, not a power loss.
-- **Fuzzing.** Six `cargo-fuzz` targets (`crates/burrowkey-core/fuzz`) cover the CBOR decoder, the header parser, object and manifest envelopes, record and manifest bodies, and the local-tree files. One local run of about 51 million executions in total found no crash. Fuzzing does not run in CI.
+- **Fuzzing.** Six `cargo-fuzz` targets (`crates/burrowkey-core/fuzz`) cover the CBOR decoder, the header parser, object and manifest envelopes, record and manifest bodies, and the local-tree files. One local run of about 51 million executions in total found no crash. CI runs every target for one minute on each push, starting from an empty corpus.
 - **Test vectors.** `crates/burrowkey-core/tests/vectors/v1.json`, pinned by the test `committed_vectors_match_the_code`.
 - **Secure Enclave.** A manual check of the sealer on real hardware (`crates/burrowkey-se/examples/manual-check.rs`), on one Mac, from Terminal: 10 of 10 steps passed. From a LaunchAgent, over SSH, after a biometric lockout and with the lid closed it is untested.
 
