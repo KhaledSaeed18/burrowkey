@@ -6,7 +6,7 @@ members = ["crates/burrowkey-core", "crates/bur", "crates/burrowkey-se"]
 version = "0.0.0"
 edition = "2021"
 rust-version = "1.85"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 publish = false
 
 [profile.release]
