@@ -15,7 +15,7 @@
 //!   the device identity and takes the new-device path (§11.4).
 //! - [`SealError::Cancelled`]: the user cancelled the prompt, or Touch ID or
 //!   the fallback password failed. Never a reason to regenerate anything;
-//!   the operation simply stops (review 10, N11).
+//!   the operation simply stops.
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -80,10 +80,6 @@ pub trait DeviceSealer {
     /// date from a copied local tree on another machine (§3.1).
     fn key_present(&self, blob: &[u8]) -> bool;
 }
-
-// ---------------------------------------------------------------------------
-// A software sealer for tests
-// ---------------------------------------------------------------------------
 
 const TEST_MAGIC: [u8; 8] = *b"BKTSEAL1";
 /// magic (8) ‖ machine (16) ‖ key generation (4) ‖ access (1) ‖ nonce (24)

@@ -74,10 +74,6 @@ impl From<FsError> for LocalError {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Records
-// ---------------------------------------------------------------------------
-
 /// The high-water mark (§11.1), from the last successful commit or open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hwm {
@@ -187,10 +183,6 @@ impl fmt::Debug for Sealed {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The tree
-// ---------------------------------------------------------------------------
-
 fn path(name: &str) -> RelPath {
     // Every name passed here is one of the constants above.
     RelPath::new(name).expect("local file names are valid paths")
@@ -299,10 +291,6 @@ impl<'a, L: Storage> LocalTree<'a, L> {
         self.write(name, &encode_sealed(s))
     }
 }
-
-// ---------------------------------------------------------------------------
-// Strict CBOR maps with text keys
-// ---------------------------------------------------------------------------
 
 fn map(pairs: Vec<(&str, Value)>) -> Vec<u8> {
     let value = Value::Map(
