@@ -1,0 +1,102 @@
+# burrowkey
+
+A local-first, zero-knowledge secrets manager for developers. Passwords, API
+keys, per-project environment variables, SSH keys and files live in one
+encrypted vault on your Mac. The command is `bur`.
+
+> **Status: pre-release, not ready for real secrets.** The cryptographic
+> design has not been reviewed by a cryptographer, the vault format is not
+> frozen, and the Touch ID paths have had little testing on real hardware.
+> Do not make this the only copy of anything you care about.
+
+## What it does
+
+- One encrypted vault for logins, tokens, env vars, SSH keys, database
+  credentials, notes and files.
+- Unlock with Touch ID; the master password and a device-bound Secret Key
+  (sealed by the Secure Enclave) protect the vault, and a printed Emergency
+  Kit recovers it on a new Mac.
+- `bur run` starts a command with a project's secrets, so they stay out of
+  `.env` files and shell history.
+- Secret values are never passed as command-line arguments and never printed
+  unless you ask.
+- No account, no server, no network access.
+
+## Requirements
+
+- macOS 26 or later on a Mac with a Secure Enclave
+- Rust 1.85 or later
+- Xcode Command Line Tools (the Secure Enclave shim is compiled with `swiftc`)
+
+## Build
+
+```sh
+git clone https://github.com/KhaledSaeed18/burrowkey.git
+cd burrowkey
+cargo build --release
+./target/release/bur --help
+```
+
+## Quick start
+
+```sh
+bur init                      # create the vault and its Emergency Kit
+bur add token github          # value comes from a hidden prompt
+bur get github                # shows the item with secrets masked
+bur get github -c             # copies the secret, clears it after 30 s
+bur ls                        # list items; never shows a secret
+
+bur import .env               # bring a .env file in as a project environment
+bur run -- npm start          # run a command with the project's secrets
+
+bur backup /Volumes/USB/burrowkey-backup
+bur check                     # verify the whole vault
+```
+
+Run `bur --help` or `bur COMMAND --help` for everything else.
+
+## How it is built
+
+| Crate | Purpose |
+|---|---|
+| `crates/burrowkey-core` | Vault format, cryptography, storage, and the state machine (create, open, commit, re-key, restore, backup) |
+| `crates/burrowkey-se` | Secure Enclave sealing through a small Swift CryptoKit shim |
+| `crates/bur` | The command-line program |
+
+Cryptography: Argon2id, HKDF-SHA-256, XChaCha20-Poly1305 and HMAC-SHA-256
+from the RustCrypto crates. There is one fixed suite and no algorithm
+negotiation.
+
+Crash safety is tested by a harness that interrupts every vault operation at
+every storage step on a simulated filesystem, then checks the vault reopens
+in either its complete old state or its complete new state.
+
+## Tests
+
+```sh
+cargo test --release --workspace
+cargo test --release -p bur --features insecure-file-sealer,insecure-test-kdf
+```
+
+The two `insecure-*` features exist only so tests can run without Touch ID
+and with cheap key derivation. Never use a binary built with them for a real
+vault.
+
+## Security
+
+Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in this project by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.
