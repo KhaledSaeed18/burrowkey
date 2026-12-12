@@ -511,8 +511,6 @@ impl MacKey for HeaderMacKey {
 pub(crate) struct AeadFailure;
 
 fn cipher(key: &impl AeadKey) -> XChaCha20Poly1305 {
-    // Note: chacha20poly1305 wipes its own copy of the key on drop only with
-    // its `zeroize` feature, which Cargo.toml does not enable.
     XChaCha20Poly1305::new(key.aead_key().into())
 }
 
