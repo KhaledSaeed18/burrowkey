@@ -42,10 +42,6 @@ pub const TAG_LEN: usize = 16;
 /// HMAC-SHA-256 and SHA-256 output length.
 pub const MAC_LEN: usize = 32;
 
-// ---------------------------------------------------------------------------
-// Labels (FORMAT §4.2). Every domain-separation string in the format is here.
-// ---------------------------------------------------------------------------
-
 /// Every label of the format, in one place (FORMAT §4.2, §5, §6, §7, §4.1).
 ///
 /// A label contains no zero byte and starts with `burrowkey1/`; the test
@@ -172,10 +168,6 @@ pub fn info(label: &str, fields: &[Field<'_>]) -> Vec<u8> {
     debug_assert_eq!(out.len(), len);
     out
 }
-
-// ---------------------------------------------------------------------------
-// Secret key types
-// ---------------------------------------------------------------------------
 
 /// 32 secret bytes in a heap box, wiped on drop. The building block of every
 /// key type below; never exposed directly.
@@ -380,10 +372,6 @@ impl Kcv {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Key derivation (FORMAT §4.2). One function per row of the table.
-// ---------------------------------------------------------------------------
-
 /// `slot_root (type 1) = HKDF-Extract(salt = "burrowkey1/slot/pw-sk", ikm = a || S)`.
 pub fn slot_root_password(a: &Argon2Output, s: &SecretKey) -> SlotRoot {
     let mut ikm = Zeroizing::new([0u8; 2 * KEY_LEN]);
@@ -457,10 +445,6 @@ pub fn object_key(root: &ObjectRoot, kind: u8, file_salt: &[u8; SALT_LEN]) -> Ob
     let info = info(labels::OBJECT_KEY, &[Field::U8(kind), Field::Bytes32(file_salt)]);
     ObjectKey(root.0.expand(&info))
 }
-
-// ---------------------------------------------------------------------------
-// Primitives (FORMAT §2), reachable only with the right key types.
-// ---------------------------------------------------------------------------
 
 /// Keys that may encrypt with XChaCha20-Poly1305. `VaultKey`, `SecretKey`
 /// and `RecoveryCode` deliberately do not implement this.
@@ -570,10 +554,6 @@ pub fn sha256(data: &[u8]) -> [u8; MAC_LEN] {
     Sha256::digest(data).into()
 }
 
-// ---------------------------------------------------------------------------
-// Randomness (FORMAT §2: OS CSPRNG)
-// ---------------------------------------------------------------------------
-
 /// The OS random source failed. Nothing secret is attached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RandomError;
@@ -611,10 +591,6 @@ pub fn random_salt() -> Result<[u8; SALT_LEN], RandomError> {
 pub fn random_nonce() -> Result<[u8; NONCE_LEN], RandomError> {
     random_array()
 }
-
-// ---------------------------------------------------------------------------
-// The password rule (FORMAT §4.2, frozen)
-// ---------------------------------------------------------------------------
 
 /// The 25 code points with the Unicode `White_Space` property (PropList.txt;
 /// unchanged from Unicode 6.0 through 18.0). Trimmed from both ends of the
@@ -752,10 +728,6 @@ impl Password {
         &self.0
     }
 }
-
-// ---------------------------------------------------------------------------
-// Argon2id and the parameter policy (FORMAT §4.2, §5.1)
-// ---------------------------------------------------------------------------
 
 /// Argon2id cost parameters as stored in a type-1 slot (FORMAT §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -952,10 +924,6 @@ pub fn argon2id(
     Ok(Argon2Output(out))
 }
 
-// ---------------------------------------------------------------------------
-// The Emergency Kit code (FORMAT §4.1)
-// ---------------------------------------------------------------------------
-//
 // kit code = base32( R ‖ epoch_issued (4) ‖ vault_id[0..2] ‖ check (3) )
 // check    = first 3 bytes of SHA-256( "burrowkey1/kit" ‖ 0x00 ‖ R ‖ epoch_issued ‖ vault_id[0..2] )
 //
@@ -1160,10 +1128,6 @@ pub fn decode_kit_code(
     Ok(KitCode { recovery_code, epoch_issued })
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1176,8 +1140,6 @@ mod tests {
     fn pw_bytes(input: &str) -> Vec<u8> {
         Password::normalize(input).expect("valid password").as_bytes().to_vec()
     }
-
-    // ----- labels and info -----
 
     /// Every (parent key or use, label) pair of FORMAT §4.2.
     const LABEL_USES: [(&str, &str); 17] = [
@@ -1257,8 +1219,6 @@ mod tests {
         assert_eq!(&with_gen[13 + 16..13 + 24], &[1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
-    // ----- key types -----
-
     #[test]
     fn key_types_redact_debug_and_compare_by_value() {
         let vk = VaultKey::from_bytes(&[0x42; 32]);
@@ -1285,8 +1245,6 @@ mod tests {
         assert_ne!(random_salt().unwrap(), random_salt().unwrap());
         assert_ne!(random_nonce().unwrap(), random_nonce().unwrap());
     }
-
-    // ----- derivation vectors -----
 
     /// Pinned outputs of every derivation in FORMAT §4.2 from fixed inputs.
     /// A change here is a format change.
@@ -1363,8 +1321,6 @@ mod tests {
         assert_eq!(key.as_bytes(), &direct);
     }
 
-    // ----- password rule -----
-
     #[test]
     fn white_space_table_matches_std() {
         let from_std: Vec<char> = (0..=0x10FFFFu32)
@@ -1435,8 +1391,6 @@ mod tests {
         }
         assert_eq!(total, 13007, "DerivedAge-18.0.0.txt total for Age=18.0");
     }
-
-    // ----- Argon2id and policy -----
 
     #[test]
     fn policy_v1_boundaries() {
@@ -1517,8 +1471,6 @@ mod tests {
     }
 
     const PINNED_ARGON2ID: &str = "917b78c16aba637106e0381df889f0f77b1f070b361dafab97c797adf07f1165";
-
-    // ----- kit code -----
 
     fn sample_kit() -> (RecoveryCode, [u8; 16], u32) {
         let r: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(11));
