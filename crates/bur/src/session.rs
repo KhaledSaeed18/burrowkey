@@ -131,15 +131,19 @@ pub fn open_with<'p, D: DeviceSealer>(
     let parts = &ctx.parts;
     let mut new_device = false;
     let mut want = match inspect(parts)? {
-        Inspection::NoVault => return Err(VaultError::NoVault.into()),
+        Inspection::NoVault => {
+            // Folders with nothing in them: what an abandoned `bur init` left.
+            ctx.paths.remove_empty_trees(&parts.vault_id);
+            return Err(VaultError::NoVault.into());
+        }
         Inspection::CreationIncomplete => {
             // The open deletes both trees and reports it.
-            return Err(
-                match Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now())) {
-                    Err(e) => e.into(),
-                    Ok(_) => VaultError::CreationIncomplete.into(),
-                },
-            );
+            let result = Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now()));
+            ctx.paths.remove_empty_trees(&parts.vault_id);
+            return Err(match result {
+                Err(e) => e.into(),
+                Ok(_) => VaultError::CreationIncomplete.into(),
+            });
         }
         Inspection::PendingChangeDamaged => return Err(VaultError::PendingChangeDamaged.into()),
         Inspection::LocalStateDamaged => {

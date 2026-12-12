@@ -83,7 +83,7 @@ pub fn run<D: DeviceSealer>(
             }
         }
         drop(parts);
-        remove_empty_trees(&paths, &id);
+        paths.remove_empty_trees(&id);
     }
 
     // Asked before anything is created on disk, so that a cancelled or
@@ -92,7 +92,7 @@ pub fn run<D: DeviceSealer>(
     let parts = match session::parts_for(&paths, id, &sealer) {
         Ok(parts) => parts,
         Err(e) => {
-            remove_empty_trees(&paths, &id);
+            paths.remove_empty_trees(&id);
             return Err(e);
         }
     };
@@ -112,33 +112,11 @@ pub fn run<D: DeviceSealer>(
             if e != VaultError::ChangeInterrupted {
                 kit_file.discard();
                 drop(parts);
-                remove_empty_trees(&paths, &id);
+                paths.remove_empty_trees(&id);
             }
             Err(e.into())
         }
     }
-}
-
-/// Removes the folders of vault `id` if they hold no vault, and then the
-/// folders above them if those are empty too. Only ever removes empty
-/// directories and an empty local tree's `lock` file, so a tree with
-/// anything else in it (a vault, or part of one) is left alone.
-fn remove_empty_trees(paths: &Paths, id: &VaultId) {
-    let _ = std::fs::remove_dir(paths.vault_tree(id));
-    let local = paths.local_tree(id);
-    let only_scaffolding = std::fs::read_dir(&local).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .all(|e| matches!(e.file_name().to_str(), Some("lock" | "tmp")))
-    });
-    if only_scaffolding {
-        let _ = std::fs::remove_dir(local.join("tmp"));
-        let _ = std::fs::remove_file(local.join("lock"));
-        let _ = std::fs::remove_dir(&local);
-    }
-    let _ = std::fs::remove_dir(paths.vaults());
-    let _ = std::fs::remove_dir(paths.locals());
-    let _ = std::fs::remove_dir(&paths.base);
 }
 
 /// Asks for a new password twice; checks it against the password rule

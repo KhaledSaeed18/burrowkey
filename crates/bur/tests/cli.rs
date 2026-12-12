@@ -911,6 +911,43 @@ fn kit_must_be_typed_back() {
         .ok();
 }
 
+/// Starts `bur init` and kills it while the kit is on screen.
+fn kill_init_at_kit_prompt(h: &Home) {
+    let mut child = h
+        .cmd(&["init"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(format!("{PW}\n{PW}\n").as_bytes()).unwrap();
+    let mut err = child.stderr.take().unwrap();
+    let mut seen = Vec::new();
+    let mut byte = [0u8; 1];
+    while !String::from_utf8_lossy(&seen).contains("Type the recovery code") {
+        assert_eq!(err.read(&mut byte).unwrap(), 1, "no kit shown");
+        seen.push(byte[0]);
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    drop(input);
+}
+
+#[test]
+fn an_interrupted_init_leaves_no_folders_after_another_command() {
+    let h = Home::new();
+    kill_init_at_kit_prompt(&h);
+    assert!(h.local().join("pending").exists());
+    let r = h.run(&["ls"], "");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("bur init"), "{}", r.err);
+    // What stays is the test build's software device key, not a folder of
+    // the vault.
+    let base = h.root.join("Library/Application Support/burrowkey");
+    assert!(!base.join("vaults").exists() && !base.join("local").exists());
+}
+
 #[test]
 fn a_failed_init_leaves_no_folders() {
     let h = Home::new();
@@ -940,25 +977,7 @@ fn a_failed_init_leaves_no_folders() {
 
     // Killed while the kit is on screen: the journal of the creation stays
     // (FORMAT §9.1), and the next init removes the partial vault first.
-    let mut child = h
-        .cmd(&["init"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    input.write_all(format!("{PW}\n{PW}\n").as_bytes()).unwrap();
-    let mut err = child.stderr.take().unwrap();
-    let mut seen = Vec::new();
-    let mut byte = [0u8; 1];
-    while !String::from_utf8_lossy(&seen).contains("Type the recovery code") {
-        assert_eq!(err.read(&mut byte).unwrap(), 1, "no kit shown");
-        seen.push(byte[0]);
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
-    drop(input);
+    kill_init_at_kit_prompt(&h);
     assert!(h.local().join("pending").exists());
     // Cancelling the next init at its password prompt removes the rest.
     let r = h.run(&["init"], "");

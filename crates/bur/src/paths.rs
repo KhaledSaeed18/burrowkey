@@ -60,6 +60,29 @@ impl Paths {
             ))),
         }
     }
+
+    /// Removes the folders of vault `id` if they hold no vault, and then the
+    /// folders above them if those are empty too. Only ever removes empty
+    /// directories and an empty local tree's `lock` file, so a tree with
+    /// anything else in it (a vault, or part of one) is left alone.
+    pub fn remove_empty_trees(&self, id: &VaultId) {
+        let paths = self;
+        let _ = std::fs::remove_dir(paths.vault_tree(id));
+        let local = paths.local_tree(id);
+        let only_scaffolding = std::fs::read_dir(&local).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .all(|e| matches!(e.file_name().to_str(), Some("lock" | "tmp")))
+        });
+        if only_scaffolding {
+            let _ = std::fs::remove_dir(local.join("tmp"));
+            let _ = std::fs::remove_file(local.join("lock"));
+            let _ = std::fs::remove_dir(&local);
+        }
+        let _ = std::fs::remove_dir(paths.vaults());
+        let _ = std::fs::remove_dir(paths.locals());
+        let _ = std::fs::remove_dir(&paths.base);
+    }
 }
 
 fn vault_ids_in(dir: &Path) -> Result<Vec<VaultId>> {
