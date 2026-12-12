@@ -335,12 +335,47 @@ impl<'a> Decoder<'a> {
 /// Canonical encoding. Errors: duplicate map keys, non-scalar map keys,
 /// nesting deeper than [`MAX_DEPTH`].
 pub fn encode(value: &Value) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::new();
+    // Sized exactly first, so that the buffer never reallocates and leaves
+    // an unwiped copy of a secret value behind.
+    let mut out = Vec::with_capacity(encoded_len(value, 0));
     if let Err(e) = encode_into(value, 0, &mut out) {
         out.zeroize();
         return Err(e);
     }
     Ok(out)
+}
+
+fn head_len(n: u64) -> usize {
+    match n {
+        0..24 => 1,
+        24..0x100 => 2,
+        0x100..0x1_0000 => 3,
+        0x1_0000..0x1_0000_0000 => 5,
+        _ => 9,
+    }
+}
+
+/// The length [`encode_into`] writes for `v`. Past [`MAX_DEPTH`], where the
+/// encoder stops with an error, nothing is counted.
+fn encoded_len(v: &Value, level: usize) -> usize {
+    if level > MAX_DEPTH {
+        return 0;
+    }
+    match v {
+        Value::Uint(n) => head_len(*n),
+        Value::Bytes(b) => head_len(b.len() as u64) + b.len(),
+        Value::Text(t) => head_len(t.len() as u64) + t.len(),
+        Value::Bool(_) => 1,
+        Value::Array(a) => {
+            head_len(a.len() as u64) + a.iter().map(|x| encoded_len(x, level + 1)).sum::<usize>()
+        }
+        Value::Map(m) => {
+            head_len(m.len() as u64)
+                + m.iter()
+                    .map(|(k, val)| encoded_len(k, level + 1) + encoded_len(val, level + 1))
+                    .sum::<usize>()
+        }
+    }
 }
 
 fn put_head(out: &mut Vec<u8>, major: u8, n: u64) {
@@ -393,7 +428,7 @@ fn encode_into(v: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Error> 
                     result = Err(Error::BadKeyType);
                     break;
                 }
-                let mut kb = Vec::new();
+                let mut kb = Vec::with_capacity(encoded_len(k, level + 1));
                 if let Err(e) = encode_into(k, level + 1, &mut kb) {
                     result = Err(e);
                     break;
@@ -937,12 +972,33 @@ mod tests {
         })
     }
 
+    #[test]
+    fn encode_never_reallocates() {
+        let mut values = vec![Value::Bool(true)];
+        for n in [0, 23, 24, 255, 256, 65_535, 65_536, u32::MAX as u64] {
+            values.push(u(n));
+            values.push(u(n + 1));
+            if n <= 65_536 {
+                values.push(Value::Text("x".repeat(n as usize)));
+                values.push(Value::Bytes(vec![7; n as usize]));
+                values.push(Value::Array(vec![u(n); (n as usize).min(300)]));
+            }
+        }
+        values.push(Value::Map(vec![(t("key"), Value::Array(values.clone()))]));
+        for v in values {
+            let enc = encode(&v).unwrap();
+            assert_eq!(enc.len(), encoded_len(&v, 0));
+            assert_eq!(enc.capacity(), enc.len());
+        }
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(512))]
 
         #[test]
         fn roundtrip_value(v in arb_value()) {
             let enc = encode(&v).unwrap();
+            prop_assert_eq!(enc.len(), encoded_len(&v, 0));
             prop_assert_eq!(decode(&enc).unwrap(), v);
         }
 
