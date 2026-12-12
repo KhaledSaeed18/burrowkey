@@ -992,11 +992,13 @@ fn a_failed_init_leaves_no_folders() {
 fn generate_words_makes_a_passphrase() {
     let h = Home::new();
     h.init();
+    // A few list words hold a dash themselves ("t-shirt"), so a passphrase
+    // of N words splits into N parts or more.
     let is_passphrase = |value: &str, words: usize| {
         value.split('-').count() >= words
             && value
                 .split('-')
-                .all(|w| w.len() >= 3 && w.bytes().all(|b| b.is_ascii_lowercase()))
+                .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase()))
     };
 
     let r = h.run(
