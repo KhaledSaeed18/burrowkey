@@ -9,7 +9,7 @@
 //! | create | §9.1 | [`Vault::create`] |
 //! | open (reading order, unlock, checks, repairs, journal) | §5, §8, §9 table, §10, §11.2, §11.3, §11.6 | [`Vault::open`] |
 //! | new device or lost local tree | §11.4 | [`Vault::open`] with the kit code and no local state |
-//! | commit | §8 | [`Vault::commit`] |
+//! | commit, then manifest retention | §8, §7 | [`Vault::commit`] |
 //! | read | §6, §7 | [`Vault::entries`], [`Vault::get`], [`Vault::revision`] |
 //! | re-key | §9 | [`Vault::rekey`] |
 //! | what an open will do, before any password work | §9 table, §10 | [`inspect`] |
@@ -441,6 +441,11 @@ pub struct CommitReport {
     /// The manifest is committed but `hwm` could not be written; the next
     /// open repairs it (§8).
     pub hwm_deferred: bool,
+    /// The commit stands, but this device's manifests beyond the retained
+    /// ones (§7) were due for removal and could not be removed, for this
+    /// reason. The next commit tries again; until one succeeds the vault
+    /// grows with every commit.
+    pub prune_deferred: Option<VaultError>,
 }
 
 /// The result of a re-key (§9). The change is committed whenever this is

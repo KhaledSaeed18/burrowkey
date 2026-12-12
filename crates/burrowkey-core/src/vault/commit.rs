@@ -17,7 +17,9 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
     ///
     /// Returns once the manifest is placed: that rename is the commit. If
     /// `hwm` could not be written afterwards, the report says so and the next
-    /// open repairs it.
+    /// open repairs it. Then this device's manifests beyond the retained
+    /// ones are removed, a batch at a time (§7); a failure there is in the
+    /// report too.
     pub fn commit(&mut self, change: &Change, now: u64) -> Result<CommitReport, VaultError> {
         let parts = self.parts;
         let tree = parts.tree();
@@ -47,12 +49,21 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
         let mut body = tip.body.next(tip.hash, now);
         body.apply(&planned, object_hash)?;
         let hwm_written = self.place_successor(body, hwm.kit_epoch)?;
+        // The commit stands whatever happens here. Without `hwm` at the new
+        // manifest nothing is pruned: the next open still has to link the
+        // two.
+        let prune_deferred = if hwm_written {
+            self.prune_manifests().err()
+        } else {
+            None
+        };
         let record = planned.record();
         Ok(CommitReport {
             item_id: record.item_id,
             rev_id: record.rev_id,
             leaves_conflict: planned.leaves_conflict(),
             hwm_deferred: !hwm_written,
+            prune_deferred,
         })
     }
 }
