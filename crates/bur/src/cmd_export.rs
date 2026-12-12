@@ -21,6 +21,7 @@ use crate::errors::{CliError, Result};
 use crate::paths::expand_tilde;
 use crate::session::{self, Ctx, Given};
 use crate::term::Prompter;
+use crate::term::KIT_PROMPT;
 use crate::time;
 
 pub const HELP: &str = "\
@@ -95,7 +96,7 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     }
     let pw = p.hidden("Master password (Enter to use the kit code instead): ")?;
     let given = if pw.is_empty() {
-        Given::Kit(p.hidden("Recovery code from your Emergency Kit: ")?)
+        Given::Kit(p.kit_code(KIT_PROMPT)?)
     } else {
         Given::Password(pw)
     };

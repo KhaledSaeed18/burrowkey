@@ -14,6 +14,7 @@ use crate::cmd_init::{confirm_kit, new_password};
 use crate::cmd_items::Sealer;
 use crate::errors::{CliError, Result};
 use crate::session::{self, Ctx, Given};
+use crate::term::KIT_PROMPT;
 use crate::term::{self, Prompter};
 use crate::time;
 
@@ -88,7 +89,7 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
                 "A new kit with the same password needs that password. Without it, use `bur key rotate`.",
             ));
         }
-        let code = p.hidden("Recovery code from your Emergency Kit: ")?;
+        let code = p.kit_code(KIT_PROMPT)?;
         (Given::Kit(code), true)
     } else {
         (Given::Password(current.clone()), false)
@@ -104,7 +105,7 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         _ => None,
     };
     let kept_code = if keep_kit {
-        Some(p.hidden("Recovery code of your current kit: ")?)
+        Some(p.kit_code("Recovery code of your current kit (all 11 groups): ")?)
     } else {
         None
     };

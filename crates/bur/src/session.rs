@@ -26,6 +26,7 @@ use crate::device;
 use crate::errors::{kit_sentence, vault_sentence, CliError, Result};
 use crate::paths::Paths;
 use crate::term::Prompter;
+use crate::term::KIT_PROMPT;
 use crate::time;
 
 /// Argon2 policy and the parameters of a new vault. Fixed at build time.
@@ -233,7 +234,7 @@ pub fn open_with<'p, D: DeviceSealer>(
             Want::Kit => {
                 let code = match given.take() {
                     Some(Given::Kit(k)) => k,
-                    _ => p.hidden("Recovery code from your Emergency Kit: ")?,
+                    _ => p.kit_code(KIT_PROMPT)?,
                 };
                 kit_tries += 1;
                 let mut choose = |c: &[ChainCandidate]| choose_chain(p, c);

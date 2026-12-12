@@ -20,6 +20,7 @@ use crate::errors::{CliError, Result};
 use crate::paths::expand_tilde;
 use crate::session::{self, Ctx, Given, POLICY};
 use crate::term::Prompter;
+use crate::term::KIT_PROMPT;
 use crate::time;
 
 pub const HELP: &str = "\
@@ -73,7 +74,7 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let mut p = Prompter::new();
 
     if a.has("recovery") {
-        let code = p.hidden("Recovery code from your Emergency Kit: ")?;
+        let code = p.kit_code(KIT_PROMPT)?;
         let v = session::open_with(&ctx, &mut p, Some(Given::Kit(code)), false)?;
         drop(v);
         eprintln!("The recovery code opens the vault. Keep the kit where you can find it.");

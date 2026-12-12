@@ -155,7 +155,10 @@ pub fn confirm_kit(
             p.line("Press Enter when you have it written down. ")?;
             p.clear_screen();
         }
-        p.hidden("Type the recovery code from the kit to confirm you have it: ")
+        p.kit_code(
+            "Type the recovery code to confirm you have it. Enter all 11 groups; dashes are\n\
+             optional and you can press Enter between lines: ",
+        )
     })();
     shown.ok()
 }

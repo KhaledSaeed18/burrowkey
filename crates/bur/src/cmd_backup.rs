@@ -18,6 +18,7 @@ use crate::errors::{kit_sentence, vault_sentence, CliError, Result};
 use crate::paths::{expand_tilde, Paths};
 use crate::session::{self, notice_sentence, Ctx, Given, POLICY};
 use crate::term::Prompter;
+use crate::term::KIT_PROMPT;
 use crate::time;
 
 pub const BACKUP_HELP: &str = "\
@@ -195,7 +196,7 @@ fn from_backup<D: DeviceSealer>(dir: &str, sealer: Sealer<D>) -> Result<u8> {
     ))?;
     // The code is checked before anything is copied.
     let code = loop {
-        let code = p.hidden("Recovery code from your Emergency Kit: ")?;
+        let code = p.kit_code(KIT_PROMPT)?;
         match decode_kit_code(&code, &id.0, 0) {
             Ok(_) => break code,
             Err(
@@ -240,7 +241,7 @@ fn accept_older<D: DeviceSealer>(sealer: Sealer<D>) -> Result<u8> {
     let mut tries = 0;
     loop {
         let secret = if by_kit {
-            p.hidden("Recovery code from your Emergency Kit: ")?
+            p.kit_code(KIT_PROMPT)?
         } else {
             p.hidden("Master password (Enter to use the kit code instead): ")?
         };
