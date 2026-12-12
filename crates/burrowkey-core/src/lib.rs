@@ -12,5 +12,6 @@ pub mod envelope;
 pub mod fs;
 pub mod header;
 pub mod keys;
+pub mod local;
 pub mod record;
 pub mod sealer;
