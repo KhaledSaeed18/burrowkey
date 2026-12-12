@@ -74,8 +74,6 @@ Recovery:
                         rollback or a missing revision); asks first
   export --plain FILE   Write every item in clear text, as JSON
 
-Not in this build: export to an encrypted archive.
-
 Names: an item is `title`, or `project/title` when it belongs to a project. A
 project's variables for one environment are the env item `project/env`, for
 example `myapp/dev`. Matching is always exact.
