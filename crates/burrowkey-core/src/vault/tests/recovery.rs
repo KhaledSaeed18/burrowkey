@@ -106,10 +106,6 @@ fn header_lost_after_rekey(seed: u64) -> (Standard, String) {
     (s, kits.remove(0))
 }
 
-// ---------------------------------------------------------------------------
-// verify
-// ---------------------------------------------------------------------------
-
 #[test]
 fn verify_finds_a_clean_vault_intact_and_changes_nothing() {
     let s = standard(700);
@@ -233,10 +229,6 @@ fn verify_hashes_never_follows_a_link() {
         other => panic!("{other:?}"),
     }
 }
-
-// ---------------------------------------------------------------------------
-// restore --accept-older
-// ---------------------------------------------------------------------------
 
 #[test]
 fn restore_of_a_healthy_vault_has_nothing_to_do() {

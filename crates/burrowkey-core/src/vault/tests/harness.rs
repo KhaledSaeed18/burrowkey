@@ -290,10 +290,6 @@ fn arm(world: &SimWorld, step: u64, mode: Mode) {
     world.crash_at(world.steps() + step, mode.crash);
 }
 
-// ---------------------------------------------------------------------------
-// The oracle
-// ---------------------------------------------------------------------------
-
 /// Opens a copy of `world` (so that nothing it repairs carries over) and
 /// returns what it shows.
 fn try_open(
@@ -654,10 +650,6 @@ fn check_refused(
     }
 }
 
-// ---------------------------------------------------------------------------
-// The driver
-// ---------------------------------------------------------------------------
-
 #[derive(Default)]
 struct Totals {
     steps: u64,
@@ -849,10 +841,6 @@ fn run_all(scenarios: Vec<Scenario>) {
         shown_failures.join("\n")
     );
 }
-
-// ---------------------------------------------------------------------------
-// Scenarios
-// ---------------------------------------------------------------------------
 
 /// The standard vault and its items.
 fn base(seed: u64) -> (Standard, Items) {
@@ -1265,10 +1253,6 @@ fn repair_scenarios() -> Vec<Scenario> {
     }
     out
 }
-
-// ---------------------------------------------------------------------------
-// Restore (§11.5)
-// ---------------------------------------------------------------------------
 
 #[derive(Clone)]
 enum By {
