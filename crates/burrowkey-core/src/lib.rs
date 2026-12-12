@@ -9,4 +9,5 @@
 
 pub mod cbor;
 pub mod fs;
+pub mod header;
 pub mod keys;
