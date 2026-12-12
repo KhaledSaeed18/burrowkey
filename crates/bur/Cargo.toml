@@ -22,6 +22,9 @@ insecure-file-sealer = []
 # (Policy::INSECURE_TEST_ONLY) instead of 512 MiB; a real vault does not open
 # in such a build, and a test vault does not open in a normal one.
 insecure-test-kdf = []
+# For the crash tests only (tests/crash.rs): compiles in the crash points of
+# burrowkey-core's disk storage. A build without it has none.
+test-crash-points = ["burrowkey-core/test-crash-points"]
 
 [dependencies]
 burrowkey-core = { path = "../burrowkey-core" }
