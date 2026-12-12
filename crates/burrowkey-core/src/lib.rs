@@ -12,3 +12,4 @@ pub mod envelope;
 pub mod fs;
 pub mod header;
 pub mod keys;
+pub mod record;
