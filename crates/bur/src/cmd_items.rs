@@ -1042,7 +1042,7 @@ pub const HISTORY_HELP: &str = "\
 Usage: bur history NAME [--restore [N]]
 
 Lists the revisions of an item, oldest first, with their dates. Every
-revision is kept.
+revision is kept unless `bur gc --keep N` drops it.
 
 Options:
       --restore [N]  Write revision N (default: the newest one that is not a
