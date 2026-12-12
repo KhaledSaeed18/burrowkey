@@ -2,7 +2,8 @@
 
 use crate::envelope::{seal_object, KIND_ITEM_REVISION};
 use crate::fs::Storage;
-use crate::record::{Base, NewRevision, Planned};
+use crate::local::Hwm;
+use crate::record::{Base, ManifestBody, NewRevision, Planned};
 use crate::sealer::DeviceSealer;
 
 use super::error::VaultError;
@@ -25,19 +26,8 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
         local.clean_staging()?;
         let device = self.session.device_id;
         tree.clean_staging(&device)?;
-        if self.session.mode == Mode::ReadOnly {
-            return Err(VaultError::ReadOnly);
-        }
-
-        if local.pending()?.is_some() {
-            return Err(VaultError::ChangePending);
-        }
-        let hwm = local.hwm()?.ok_or(VaultError::Stale)?;
+        let (hwm, tip) = self.writable_tip()?;
         let key = &self.session.key;
-        if hwm.device_id != device || hwm.epoch != key.epoch() || hwm.header_hash != key.hash {
-            return Err(VaultError::Stale);
-        }
-        let tip = select_tip(&tree, key, &hwm)?;
 
         // Step 2: the record layer keeps both heads when the base is no
         // longer the current head.
@@ -54,9 +44,57 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
         .map_err(|_| VaultError::Invalid("the record cannot be sealed"))?;
         let object_hash = tree.put_object(&device, &file)?;
 
-        // Step 4: the commit point.
         let mut body = tip.body.next(tip.hash, now);
         body.apply(&planned, object_hash)?;
+        let hwm_written = self.place_successor(body, hwm.kit_epoch)?;
+        let record = planned.record();
+        Ok(CommitReport {
+            item_id: record.item_id,
+            rev_id: record.rev_id,
+            leaves_conflict: planned.leaves_conflict(),
+            hwm_deferred: !hwm_written,
+        })
+    }
+}
+
+impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
+    /// §8 step 1: refuses a read-only vault and a pending change, then
+    /// re-reads this device's newest manifest and checks it against `hwm`
+    /// (§11.3). The caller holds the local lock.
+    pub(super) fn writable_tip(&self) -> Result<(Hwm, Loaded), VaultError> {
+        if self.session.mode == Mode::ReadOnly {
+            return Err(VaultError::ReadOnly);
+        }
+        let local = self.parts.local();
+        if local.pending()?.is_some() {
+            return Err(VaultError::ChangePending);
+        }
+        let hwm = local.hwm()?.ok_or(VaultError::Stale)?;
+        let key = &self.session.key;
+        if hwm.device_id != self.session.device_id
+            || hwm.epoch != key.epoch()
+            || hwm.header_hash != key.hash
+        {
+            return Err(VaultError::Stale);
+        }
+        let tip = select_tip(&self.parts.tree(), key, &hwm)?;
+        Ok((hwm, tip))
+    }
+
+    /// §8 steps 4 and 5: places `body` as this device's next manifest (the
+    /// commit point), then writes `hwm`. The caller holds the local lock
+    /// and has built `body` from the tip re-read under it. Returns whether
+    /// `hwm` was written; if not, the commit stands and the next open
+    /// repairs it.
+    pub(super) fn place_successor(
+        &mut self,
+        body: ManifestBody,
+        kit_epoch: u32,
+    ) -> Result<bool, VaultError> {
+        let parts = self.parts;
+        let tree = parts.tree();
+        let device = self.session.device_id;
+        let key = &self.session.key;
         let gen = tree.next_gen(&device)?;
         let m = match tree.put_manifest(key, &device, gen, body.clone()) {
             Ok(m) => m,
@@ -82,18 +120,9 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
                 }
             }
         };
-        self.session.tip = m.clone();
-
-        let hwm_written = local
-            .write_hwm(&hwm_at(&parts.vault_id, &device, key, &m, hwm.kit_epoch))
-            .is_ok();
-        let record = planned.record();
-        Ok(CommitReport {
-            item_id: record.item_id,
-            rev_id: record.rev_id,
-            leaves_conflict: planned.leaves_conflict(),
-            hwm_deferred: !hwm_written,
-        })
+        let hwm = hwm_at(&parts.vault_id, &device, key, &m, kit_epoch);
+        self.session.tip = m;
+        Ok(parts.local().write_hwm(&hwm).is_ok())
     }
 }
 
