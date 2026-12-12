@@ -915,6 +915,79 @@ fn kit_must_be_typed_back() {
         .ok();
 }
 
+#[test]
+fn a_failed_init_leaves_no_folders() {
+    let h = Home::new();
+    let made_nothing = |what: &str| {
+        for dir in ["vaults", "local"] {
+            assert!(!h.base().join(dir).exists(), "{what}: {dir}/ was left");
+        }
+    };
+
+    // Cancelled at the password prompt (end of input, as Ctrl-D).
+    let r = h.run(&["init"], "");
+    assert_eq!(r.code, Some(1));
+    assert!(
+        !h.base().exists(),
+        "nothing at all is created before the password"
+    );
+    // Three mismatched passwords.
+    let r = h.run(&["init"], &format!("{PW}\na\n{PW}\nb\n{PW}\nc\n"));
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("No password was set"), "{}", redact(&r.err));
+    assert!(!h.base().exists());
+    // The kit typed back wrongly five times.
+    let r = h.run(&["init"], &format!("{PW}\n{PW}\n{}", "x\n".repeat(5)));
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("not confirmed"), "{}", redact(&r.err));
+    made_nothing("unconfirmed kit");
+
+    // Killed while the kit is on screen: the journal of the creation stays
+    // (FORMAT §9.1), and the next init removes the partial vault first.
+    let mut child = h
+        .cmd(&["init"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(format!("{PW}\n{PW}\n").as_bytes()).unwrap();
+    let mut err = child.stderr.take().unwrap();
+    let mut seen = Vec::new();
+    let mut byte = [0u8; 1];
+    while !String::from_utf8_lossy(&seen).contains("Type the recovery code") {
+        assert_eq!(err.read(&mut byte).unwrap(), 1, "no kit shown");
+        seen.push(byte[0]);
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    drop(input);
+    assert!(h.local().join("pending").exists());
+    // Cancelling the next init at its password prompt removes the rest.
+    let r = h.run(&["init"], "");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("did not complete"), "{}", r.err);
+    made_nothing("after an interrupted creation");
+
+    // An existing vault is never touched by a failing init.
+    h.init();
+    h.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
+    for input in ["", "x\ny\n"] {
+        let r = h.run(&["init"], input);
+        assert_eq!(r.code, Some(1));
+        assert!(r.err.contains("already exists"), "{}", r.err);
+    }
+    assert_eq!(
+        h.run(&["get", "openai", "value"], "").out,
+        "sk-test-4f9a8b7c6d5e"
+    );
+}
+
 /// Every file below `dir`, recursively (links not followed).
 fn files_below(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
