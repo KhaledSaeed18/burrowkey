@@ -19,10 +19,12 @@ Tools.
 cargo build --workspace
 cargo test --release --workspace
 cargo test --release -p bur --features insecure-file-sealer,insecure-test-kdf
-cargo clippy --workspace --all-targets
+cargo test --release -p bur --features insecure-file-sealer,insecure-test-kdf,test-crash-points --test crash
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
 
-All four must pass before a pull request is reviewed.
+All of them must pass before a pull request is reviewed.
 
 ## Ground rules
 
