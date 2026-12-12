@@ -15,3 +15,4 @@ pub mod keys;
 pub mod local;
 pub mod record;
 pub mod sealer;
+pub mod vault;
