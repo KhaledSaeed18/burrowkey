@@ -988,6 +988,65 @@ fn a_failed_init_leaves_no_folders() {
     );
 }
 
+#[test]
+fn generate_words_makes_a_passphrase() {
+    let h = Home::new();
+    h.init();
+    let is_passphrase = |value: &str, words: usize| {
+        value.split('-').count() >= words
+            && value
+                .split('-')
+                .all(|w| w.len() >= 3 && w.bytes().all(|b| b.is_ascii_lowercase()))
+    };
+
+    let r = h.run(
+        &["add", "login", "github", "--generate", "--words", "6"],
+        "alice\n\n",
+    );
+    r.ok();
+    assert!(r.err.contains("Generated a 6-word password."), "{}", r.err);
+    let first = h.run(&["get", "github", "password"], "").out;
+    assert!(is_passphrase(&first, 6), "not six words");
+    assert!(
+        !r.err.contains(&first) && !r.out.contains(&first),
+        "the passphrase was printed"
+    );
+
+    h.run(
+        &[
+            "edit",
+            "github",
+            "--set",
+            "password",
+            "--generate",
+            "--words=8",
+        ],
+        "",
+    )
+    .ok();
+    let second = h.run(&["get", "github", "password"], "").out;
+    assert!(is_passphrase(&second, 8) && second != first);
+
+    // Without --words the 24-character password is unchanged.
+    h.run(&["edit", "github", "--set", "password", "--generate"], "")
+        .ok();
+    assert_eq!(h.run(&["get", "github", "password"], "").out.len(), 24);
+
+    // Too few words are refused with the reason; so is --words on its own.
+    let r = h.run(&["add", "login", "weak", "--generate", "--words", "4"], "");
+    assert_eq!(r.code, Some(2));
+    assert!(r.err.contains("too few"), "{}", r.err);
+    for args in [
+        &["add", "login", "x", "--words", "6"][..],
+        &["edit", "github", "--set", "password", "--words", "6"],
+        &["add", "login", "x", "--generate", "--words", "many"],
+        &["add", "login", "x", "--generate", "--words", "33"],
+    ] {
+        assert_eq!(h.run(args, "").code, Some(2), "{args:?}");
+    }
+    assert_eq!(h.run(&["get", "weak"], "").code, Some(1));
+}
+
 /// Every file below `dir`, recursively (links not followed).
 fn files_below(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
