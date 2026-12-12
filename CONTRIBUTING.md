@@ -24,7 +24,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-All of them must pass before a pull request is reviewed.
+All of them must pass before a pull request is reviewed. CI runs them with
+`--locked`, and also runs `cargo deny check` (advisories, licences, sources;
+the policy is `deny.toml`) and every fuzz target for one minute.
 
 ## Ground rules
 
