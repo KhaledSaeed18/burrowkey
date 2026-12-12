@@ -47,3 +47,19 @@ jobs:
         with:
           command: check
           arguments: --locked
+
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: crates/burrowkey-core
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
+      - name: Run every target for a minute
+        run: |
+          for target in $(cargo +nightly fuzz list); do
+            cargo +nightly fuzz run "$target" -- -max_total_time=60
+          done
