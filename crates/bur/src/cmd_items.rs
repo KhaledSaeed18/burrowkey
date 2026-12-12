@@ -28,6 +28,11 @@ pub fn commit<D: DeviceSealer>(v: &mut OpenVault<'_, D>, change: &Change) -> Res
     if report.leaves_conflict {
         eprintln!("Note: the item was changed elsewhere at the same time; both versions are kept.");
     }
+    if let Some(e) = &report.prune_deferred {
+        eprintln!(
+            "Note: the change is saved, but the vault's older saved states were not cleaned up ({e}). Run `bur check`."
+        );
+    }
     Ok(report)
 }
 
