@@ -190,8 +190,6 @@ impl Value {
     }
 }
 
-// ---------------------------------------------------------------- decoding
-
 /// Decode exactly one item; trailing bytes are an error.
 pub fn decode(input: &[u8]) -> Result<Value, Error> {
     let mut d = Decoder { input, pos: 0 };
@@ -331,8 +329,6 @@ impl<'a> Decoder<'a> {
     }
 }
 
-// ---------------------------------------------------------------- encoding
-
 /// Canonical encoding. Errors: duplicate map keys, non-scalar map keys,
 /// nesting deeper than [`MAX_DEPTH`].
 pub fn encode(value: &Value) -> Result<Vec<u8>, Error> {
@@ -448,8 +444,6 @@ mod tests {
         Value::Uint(n)
     }
 
-    // ---- RFC 8949 Appendix A known answers
-
     #[test]
     fn rfc_integers() {
         for (h, n) in [
@@ -526,8 +520,6 @@ mod tests {
         assert_eq!(t("x").get("x"), None);
     }
 
-    // ---- rejected: types
-
     #[test]
     fn rejects_banned_types() {
         for (h, e) in [
@@ -567,8 +559,6 @@ mod tests {
         }
     }
 
-    // ---- rejected: non-shortest forms
-
     #[test]
     fn rejects_non_shortest_integers() {
         for h in [
@@ -604,8 +594,6 @@ mod tests {
         }
     }
 
-    // ---- rejected: maps
-
     #[test]
     fn rejects_map_problems() {
         // unsorted: "b" before "a"
@@ -627,8 +615,6 @@ mod tests {
         // missing value
         assert_eq!(dec("a16161"), Err(Error::Truncated));
     }
-
-    // ---- depth
 
     fn nest_arrays(n: usize, leaf: &[u8]) -> Vec<u8> {
         let mut v = vec![0x81; n];
@@ -675,8 +661,6 @@ mod tests {
         assert!(encode(&v).is_ok());
         assert_eq!(encode(&Value::Array(vec![v])), Err(Error::TooDeep));
     }
-
-    // ---- utf8, trailing, truncation, huge lengths
 
     #[test]
     fn rejects_invalid_utf8() {
@@ -753,8 +737,6 @@ mod tests {
         assert_eq!(encode(&back).unwrap(), enc);
     }
 
-    // ---- Debug / Display / Drop
-
     #[test]
     fn debug_hides_contents() {
         let marker = [0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xba, 0xbe];
@@ -782,8 +764,6 @@ mod tests {
         let _: &dyn std::error::Error = &e;
         assert!(!e.to_string().is_empty());
     }
-
-    // ---- properties
 
     fn arb_scalar() -> impl Strategy<Value = Value> {
         prop_oneof![
