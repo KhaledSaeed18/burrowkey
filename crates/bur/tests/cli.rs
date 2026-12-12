@@ -1066,6 +1066,103 @@ fn files_below(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A stand-in for `$EDITOR`: records what it was given, then changes the
+/// file as `BUR_TEST_MODE` says. The file is its last argument.
+const FAKE_EDITOR: &str = r#"for f; do :; done
+dir=$(dirname "$f")
+echo "$f" > "$HOME/ed-path"
+stat -f '%Lp' "$f" "$dir" > "$HOME/ed-modes"
+cat "$f" > "$HOME/ed-before"
+case "$BUR_TEST_MODE" in
+  write) printf 'ssid: home\npass: wifi-pass-1\n\n' > "$f" ;;
+  append) printf 'line three\n' >> "$f" ;;
+  replace) printf 'replaced\n' > "$f.new"; mv "$f.new" "$f"; printf 'swap' > "$dir/.note.txt.swp" ;;
+  empty) : > "$f" ;;
+  fail) printf 'half written\n' > "$f"; exit 3 ;;
+esac
+"#;
+
+#[test]
+fn notes_are_written_in_the_editor() {
+    let h = Home::new();
+    h.init();
+    let script = h.root.join("ed.sh");
+    std::fs::write(&script, FAKE_EDITOR).unwrap();
+    // An editor with arguments, as in `code --wait`.
+    let editor = format!("/bin/sh {} --wait", script.display());
+    let with = |vars: &[(&str, &str)], args: &[&str]| {
+        let mut c = h.cmd(args);
+        c.envs(vars.iter().copied()).stdin(Stdio::null());
+        let r = result(c.output().unwrap());
+        // Whatever happened, the temporary file and its directory are gone.
+        let left = files_below(&h.root.join("tmp"));
+        assert!(left.is_empty(), "{args:?} left {left:?}");
+        assert_eq!(std::fs::read_dir(h.root.join("tmp")).unwrap().count(), 0);
+        r
+    };
+    let ed =
+        |mode: &str, args: &[&str]| with(&[("EDITOR", &editor), ("BUR_TEST_MODE", mode)], args);
+    let seen = |name: &str| std::fs::read_to_string(h.root.join(name)).unwrap();
+    let body = |item: &str| h.run(&["get", item, "body"], "").out;
+
+    ed("write", &["add", "note", "home-wifi"]).ok();
+    assert_eq!(body("home-wifi"), "ssid: home\npass: wifi-pass-1");
+    assert_eq!(seen("ed-modes"), "600\n700\n");
+    assert_eq!(seen("ed-before"), "");
+    let path = PathBuf::from(seen("ed-path").trim());
+    assert!(path.starts_with(h.root.join("tmp")), "{path:?}");
+    assert!(!path.exists() && !path.parent().unwrap().exists());
+
+    // edit shows the current text and saves what comes back.
+    ed("append", &["edit", "home-wifi"]).ok();
+    assert_eq!(seen("ed-before"), "ssid: home\npass: wifi-pass-1\n");
+    assert_eq!(
+        body("home-wifi"),
+        "ssid: home\npass: wifi-pass-1\nline three"
+    );
+    // An editor that saves by replacing the file, and leaves a swap file.
+    ed("replace", &["edit", "home-wifi", "--set", "body"]).ok();
+    assert_eq!(body("home-wifi"), "replaced");
+    // Unchanged or empty: nothing changes.
+    let r = ed("none", &["edit", "home-wifi"]);
+    r.ok();
+    assert!(r.err.contains("No changes."), "{}", r.err);
+    let r = ed("empty", &["edit", "home-wifi"]);
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("came back empty"), "{}", r.err);
+    assert_eq!(body("home-wifi"), "replaced");
+
+    // An empty note, a failing editor and a missing editor save nothing.
+    let r = ed("empty", &["add", "note", "other"]);
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("The note is empty"), "{}", r.err);
+    let r = ed("fail", &["add", "note", "other"]);
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("did not exit cleanly"), "{}", r.err);
+    let r = with(
+        &[("EDITOR", "/nonexistent/editor")],
+        &["add", "note", "other"],
+    );
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("Could not start the editor"), "{}", r.err);
+    assert_eq!(h.run(&["get", "other"], "").code, Some(1));
+
+    // $VISUAL is preferred to $EDITOR; --stdin needs no editor.
+    with(
+        &[
+            ("VISUAL", &editor),
+            ("EDITOR", "/usr/bin/false"),
+            ("BUR_TEST_MODE", "write"),
+        ],
+        &["add", "note", "other"],
+    )
+    .ok();
+    assert_eq!(body("other"), "ssid: home\npass: wifi-pass-1");
+    let r = h.run(&["add", "note", "piped", "--stdin"], "one\ntwo\n");
+    r.ok();
+    assert_eq!(body("piped"), "one\ntwo");
+}
+
 #[test]
 fn backup_check_and_restore_on_a_new_mac() {
     let a = Home::new();
