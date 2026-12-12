@@ -143,9 +143,12 @@ mod tests {
             hex,
             "addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e"
         );
-        let words: Vec<&str> = (0..WORDLIST_LEN).map(word).collect();
-        assert_eq!(WORDLIST.lines().count(), WORDLIST_LEN);
-        assert_eq!((words[0], words[WORDLIST_LEN - 1]), ("abacus", "zoom"));
+        let words: Vec<&str> = WORDLIST
+            .lines()
+            .map(|line| line.split_once('\t').unwrap().1)
+            .collect();
+        assert_eq!(words.len(), WORDLIST_LEN);
+        assert_eq!((word(0), word(WORDLIST_LEN - 1)), ("abacus", "zoom"));
         assert!(words.windows(2).all(|w| w[0] < w[1]), "sorted, no repeats");
         assert!(words.iter().all(|w| (3..=LONGEST_WORD).contains(&w.len())
             && w.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')));
