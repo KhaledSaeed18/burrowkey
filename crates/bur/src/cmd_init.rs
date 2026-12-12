@@ -32,7 +32,7 @@ const FLAGS: &[Flag] = &[];
 
 pub fn run<D: DeviceSealer>(
     argv: &[std::ffi::OsString],
-    sealer: impl FnOnce(&Path, &VaultId) -> Result<D>,
+    sealer: impl Fn(&Path, &VaultId) -> Result<D>,
 ) -> Result<u8> {
     let a = args::parse(argv, FLAGS, "init", false)?;
     if a.help {
@@ -51,10 +51,10 @@ pub fn run<D: DeviceSealer>(
         Some(id) => id,
         None => VaultId::generate().map_err(|_| VaultError::Random)?,
     };
-    let parts = session::parts_for(&paths, id, sealer)?;
     if existing.is_some() {
+        let parts = session::parts_for(&paths, id, &sealer)?;
         match inspect(&parts)? {
-            // Empty folders left by a failed creation: reuse them.
+            // Empty folders left by a failed creation.
             Inspection::NoVault => {}
             Inspection::CreationIncomplete => {
                 // Opening removes the partial vault (FORMAT §9.1).
@@ -73,9 +73,20 @@ pub fn run<D: DeviceSealer>(
                 )))
             }
         }
+        drop(parts);
+        remove_empty_trees(&paths, &id);
     }
 
+    // Asked before anything is created on disk, so that a cancelled or
+    // interrupted prompt (Ctrl-C ends the process) leaves nothing behind.
     let password = new_password(&mut p, "Master password: ")?;
+    let parts = match session::parts_for(&paths, id, &sealer) {
+        Ok(parts) => parts,
+        Err(e) => {
+            remove_empty_trees(&paths, &id);
+            return Err(e);
+        }
+    };
     let mut confirm = |k: &KitToConfirm<'_>| confirm_kit(&mut p, k, None);
     let result = Vault::create(&parts, &password, NEW_VAULT_KDF, time::now(), &mut confirm);
     match result {
@@ -85,21 +96,37 @@ pub fn run<D: DeviceSealer>(
             Ok(0)
         }
         Err(e) => {
-            // Leave no empty vault folder behind for a failed creation.
+            // An interrupted commit keeps its journal for the next open to
+            // decide (FORMAT §9 step 7); any other failure created no vault.
             if e != VaultError::ChangeInterrupted {
-                let _ = std::fs::remove_dir(paths.vault_tree(&id));
-                let _ = remove_empty_local(&paths, &id);
+                drop(parts);
+                remove_empty_trees(&paths, &id);
             }
             Err(e.into())
         }
     }
 }
 
-fn remove_empty_local(paths: &Paths, id: &VaultId) -> std::io::Result<()> {
+/// Removes the folders of vault `id` if they hold no vault, and then the
+/// folders above them if those are empty too. Only ever removes empty
+/// directories and an empty local tree's `lock` file, so a tree with
+/// anything else in it (a vault, or part of one) is left alone.
+fn remove_empty_trees(paths: &Paths, id: &VaultId) {
+    let _ = std::fs::remove_dir(paths.vault_tree(id));
     let local = paths.local_tree(id);
-    let _ = std::fs::remove_dir(local.join("tmp"));
-    let _ = std::fs::remove_file(local.join("lock"));
-    std::fs::remove_dir(local)
+    let only_scaffolding = std::fs::read_dir(&local).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .all(|e| matches!(e.file_name().to_str(), Some("lock" | "tmp")))
+    });
+    if only_scaffolding {
+        let _ = std::fs::remove_dir(local.join("tmp"));
+        let _ = std::fs::remove_file(local.join("lock"));
+        let _ = std::fs::remove_dir(&local);
+    }
+    let _ = std::fs::remove_dir(paths.vaults());
+    let _ = std::fs::remove_dir(paths.locals());
+    let _ = std::fs::remove_dir(&paths.base);
 }
 
 /// Asks for a new password twice; checks it against the password rule
