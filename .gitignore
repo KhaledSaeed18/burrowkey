@@ -2,4 +2,5 @@
 **/*.rs.bk
 .DS_Store
 /dist
-/docs
+/docs/PRODUCT.md
+/docs/FORMAT-findings.md
