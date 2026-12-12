@@ -44,10 +44,6 @@ mod tests;
 pub use disk::DiskStorage;
 pub use sim::{CrashMode, SimStorage, SimWorld, SnapEntry, TreeSnapshot, Unsynced};
 
-// ---------------------------------------------------------------------------
-// Paths
-// ---------------------------------------------------------------------------
-
 /// A validated path relative to a storage root.
 ///
 /// Components are separated by `/`, match `[a-z0-9._-]+`, are not `.` or
@@ -192,10 +188,6 @@ fn join(dir: &str, name: &str) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Temporary names
-// ---------------------------------------------------------------------------
-
 /// Prefix of every temporary file written into a staging directory.
 pub const TEMP_PREFIX: &str = "tmp-";
 
@@ -216,10 +208,6 @@ pub fn is_temp_name(name: &str) -> bool {
 fn temp_name_from(bits: u64) -> String {
     format!("{TEMP_PREFIX}{bits:016x}")
 }
-
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
 
 /// Why an entry was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -292,10 +280,6 @@ impl std::error::Error for FsError {}
 fn refuse(path: String, reason: UnsafeReason) -> FsError {
     FsError::Unsafe { path, reason }
 }
-
-// ---------------------------------------------------------------------------
-// The trait
-// ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PutOutcome {
@@ -378,10 +362,6 @@ pub trait Storage: Send + Sync {
     /// waiting if another holder has the lock.
     fn try_lock_exclusive(&self, path: &RelPath) -> Result<Option<Box<dyn LockGuard>>, FsError>;
 }
-
-// ---------------------------------------------------------------------------
-// The shared engine
-// ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {

@@ -81,10 +81,6 @@ pub enum Unsynced {
     Keep,
 }
 
-// ---------------------------------------------------------------------------
-// The in-memory filesystem
-// ---------------------------------------------------------------------------
-
 type Ino = u64;
 type Key = (Ino, String);
 
@@ -381,8 +377,6 @@ impl Tree {
         t
     }
 
-    // --- tampering: completed, durable changes made by someone else ------
-
     fn tamper_lookup(&self, path: &str) -> Option<Ino> {
         let mut cur = ROOT;
         for name in tamper_components(path) {
@@ -525,10 +519,6 @@ impl Rng {
         self.next_u64() & 1 == 1
     }
 }
-
-// ---------------------------------------------------------------------------
-// The world
-// ---------------------------------------------------------------------------
 
 struct WorldState {
     trees: BTreeMap<String, Tree>,
@@ -767,7 +757,6 @@ impl SimWorld {
         }
     }
 
-    // --- tampering ------------------------------------------------------
     //
     // These bypass the trait, the step counter and the crash state, and act
     // like another process that makes its change and syncs it. Paths are
@@ -895,10 +884,6 @@ impl TreeSnapshot {
             .collect()
     }
 }
-
-// ---------------------------------------------------------------------------
-// The storage
-// ---------------------------------------------------------------------------
 
 /// A process's handle on one simulated tree.
 pub struct SimStorage {

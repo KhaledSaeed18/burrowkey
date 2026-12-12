@@ -30,10 +30,6 @@ fn unsafe_at(path: &str, reason: UnsafeReason) -> FsError {
 const BIG: u64 = 1 << 20;
 const STAGING: &str = "tmp/dev";
 
-// ---------------------------------------------------------------------------
-// RelPath
-// ---------------------------------------------------------------------------
-
 #[test]
 fn relpath_accepts_valid_paths() {
     for ok in [
@@ -126,10 +122,6 @@ fn temp_names() {
     assert!(is_temp_name(&temp_name_from(u64::MAX)));
     assert!(is_temp_name(&temp_name_from(0)));
 }
-
-// ---------------------------------------------------------------------------
-// Fixtures: one storage plus a way to plant things behind its back
-// ---------------------------------------------------------------------------
 
 /// A unique directory under the system temp directory, removed on drop.
 struct TestDir(PathBuf);
@@ -353,10 +345,6 @@ fn file_names(raw: &BTreeMap<String, SnapEntry>, dir: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
-
-// ---------------------------------------------------------------------------
-// Behaviour, run against both implementations
-// ---------------------------------------------------------------------------
 
 fn put_then_read(fx: &impl Fixture) {
     let s = fx.s();
@@ -886,10 +874,6 @@ fn sim_move_new_is_atomic_and_durable() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Disk only
-// ---------------------------------------------------------------------------
-
 #[test]
 fn disk_size_checked_before_reading() {
     let fx = DiskFx::new();
@@ -1052,10 +1036,6 @@ fn disk_root_replaced_by_symlink_after_open_is_not_followed() {
     assert!(disk_raw(&decoy).is_empty());
 }
 
-// ---------------------------------------------------------------------------
-// Simulator only: refusals and tampering
-// ---------------------------------------------------------------------------
-
 #[test]
 fn sim_foreign_owner_refused() {
     let fx = SimFx::new();
@@ -1152,10 +1132,6 @@ fn sim_snapshot_and_restore() {
         Err(unsafe_at("m/link", UnsafeReason::Symlink))
     );
 }
-
-// ---------------------------------------------------------------------------
-// Simulator only: steps and faults
-// ---------------------------------------------------------------------------
 
 /// Index (1-based step number) of the first logged step containing `needle`
 /// after step `after`.
@@ -1293,10 +1269,6 @@ fn sim_disk_full_fails_one_operation() {
     assert_eq!(s.read(&p("nothing"), BIG), Err(FsError::NotFound));
     assert_eq!(w.steps(), 1);
 }
-
-// ---------------------------------------------------------------------------
-// Simulator only: the durability model
-// ---------------------------------------------------------------------------
 
 #[test]
 fn sim_unsynced_data_is_lost_on_power_loss() {
@@ -1489,10 +1461,6 @@ fn sim_armed_beyond_the_run_crashes_at_recover() {
     assert!(snap.entries.contains_key("x"));
     assert!(!snap.entries.contains_key("unsynced"));
 }
-
-// ---------------------------------------------------------------------------
-// Crash properties
-// ---------------------------------------------------------------------------
 
 const FILES: [&str; 5] = ["a/x", "a/y", "b/c/z", "top", "b/w"];
 const DIRS: [&str; 3] = ["a", "b/c", "b"];
@@ -1785,10 +1753,6 @@ fn every_crash_point_of_a_fixed_sequence() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// The disk and the simulator agree
-// ---------------------------------------------------------------------------
 
 const PLANT_AT: [&str; 4] = ["top", "a", "b", "odd"];
 const LIST_DIRS: [&str; 5] = ["", "a", "b", "b/c", STAGING];
