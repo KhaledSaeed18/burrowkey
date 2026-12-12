@@ -96,7 +96,7 @@ const FLAGS: &[Flag] = &[
 
 pub const FILE_TOKEN: &str = "{{BURROWKEY_FILE}}";
 const ENV_FILE_VAR: &str = "BURROWKEY_ENV_FILE";
-const TEMP_PREFIX: &str = "burrowkey-run-";
+pub const TEMP_PREFIX: &str = "burrowkey-run-";
 const APPROVALS: &str = "run-approvals";
 
 /// Names that turn a value into code execution (PRODUCT §5, plus others of
@@ -703,7 +703,7 @@ impl TempDir {
 
 /// Removes temporary directories of earlier runs whose process is gone
 /// (a run killed with SIGKILL cannot clean up).
-fn sweep_stale() {
+pub fn sweep_stale() {
     let tmp = std::env::temp_dir();
     let Ok(entries) = std::fs::read_dir(&tmp) else {
         return;
@@ -765,7 +765,7 @@ extern "C" fn forward(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc
     }
 }
 
-enum Exit {
+pub enum Exit {
     Code(u8),
     Signal(i32),
 }
@@ -779,17 +779,43 @@ const FORWARDED: [libc::c_int; 6] = [
     libc::SIGUSR2,
 ];
 
-fn spawn_and_wait(mut cmd: Command, name: &OsStr, keep_fd: Option<i32>) -> Result<Exit> {
-    for sig in FORWARDED {
-        // SAFETY: installs a handler that only reads an atomic and calls kill.
-        unsafe {
-            let mut act: libc::sigaction = std::mem::zeroed();
-            act.sa_sigaction = forward as *const () as usize;
-            act.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
-            libc::sigemptyset(&mut act.sa_mask);
-            libc::sigaction(sig, &act, std::ptr::null_mut());
+/// The signal dispositions from before a command ran; put back on drop.
+struct Forwarding([libc::sigaction; FORWARDED.len()]);
+
+impl Forwarding {
+    fn install() -> Forwarding {
+        // SAFETY: an all-zero sigaction is the default disposition.
+        let mut old: [libc::sigaction; FORWARDED.len()] = unsafe { std::mem::zeroed() };
+        for (sig, prev) in FORWARDED.into_iter().zip(old.iter_mut()) {
+            // SAFETY: installs a handler that only reads an atomic and calls kill.
+            unsafe {
+                let mut act: libc::sigaction = std::mem::zeroed();
+                act.sa_sigaction = forward as *const () as usize;
+                act.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
+                libc::sigemptyset(&mut act.sa_mask);
+                libc::sigaction(sig, &act, prev);
+            }
+        }
+        Forwarding(old)
+    }
+}
+
+impl Drop for Forwarding {
+    fn drop(&mut self) {
+        CHILD.store(0, Ordering::SeqCst);
+        for (sig, prev) in FORWARDED.into_iter().zip(self.0.iter()) {
+            // SAFETY: restoring the action saved by install().
+            unsafe {
+                libc::sigaction(sig, prev, std::ptr::null_mut());
+            }
         }
     }
+}
+
+/// Runs `cmd` and waits for it. Meanwhile signals sent to bur go to the
+/// command instead, so bur outlives it and can clean up.
+pub fn spawn_and_wait(mut cmd: Command, name: &OsStr, keep_fd: Option<i32>) -> Result<Exit> {
+    let _forwarding = Forwarding::install();
     let child = cmd.spawn();
     drop(cmd); // the parent's copy of the environment
     if let Some(fd) = keep_fd {
@@ -805,7 +831,6 @@ fn spawn_and_wait(mut cmd: Command, name: &OsStr, keep_fd: Option<i32>) -> Resul
             Err(e) => return Err(CliError::fail(format!("Lost track of the command: {e}."))),
         }
     };
-    CHILD.store(0, Ordering::SeqCst);
     Ok(match (status.code(), status.signal()) {
         (Some(c), _) => Exit::Code(c as u8),
         (None, Some(sig)) => Exit::Signal(sig),
