@@ -20,16 +20,20 @@ Removes files the vault no longer needs. It says what it found and asks
 before removing anything.
 
 Without options every revision of every item is kept, and only files that
-no saved state refers to are removed: what an interrupted command left.
+no saved state refers to are removed: what an interrupted command left,
+and the files of revisions an earlier `bur gc --keep` dropped.
+
+The vault keeps its 16 newest saved states. Changes remove the older ones
+by themselves, 16 at a time; `bur gc` removes the ones still there.
 
 Options:
       --keep N  Also drop history: each item keeps its current version and
-                its newest N older revisions (0: none), and the vault keeps
-                its 16 newest saved states. `bur history` no longer
-                lists or restores a dropped revision. Its file is deleted
-                by a later `bur gc --keep`, once no saved state that is
-                kept refers to it. Deleted items stay listed, and an item
-                with concurrent versions keeps its whole history.
+                its newest N older revisions (0: none). `bur history` no
+                longer lists or restores a dropped revision. Its file is
+                deleted by a later `bur gc`, once no saved state that is
+                kept refers to it: after 16 more changes. Deleted items
+                stay listed, and an item with concurrent versions keeps
+                its whole history.
   -y, --yes     Do not ask for confirmation
 
 Files that `bur restore --accept-older` set aside in quarantine/ are
@@ -144,16 +148,16 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
 fn print_plan(plan: &GcReport, keep: Option<usize>) {
     match keep {
         None => println!("History:      every revision is kept (--keep N drops older ones)"),
-        Some(n) => {
-            println!(
-                "History:      {} older revision(s) to drop; each item keeps its newest {n}",
-                plan.revisions_dropped
-            );
-            println!(
-                "Saved states: {} to remove; the newest {RETAINED_MANIFESTS} are kept",
-                plan.manifests_removed
-            );
-        }
+        Some(n) => println!(
+            "History:      {} older revision(s) to drop; each item keeps its newest {n}",
+            plan.revisions_dropped
+        ),
+    }
+    if plan.manifests_removed > 0 {
+        println!(
+            "Saved states: {} to remove; the newest {RETAINED_MANIFESTS} are kept",
+            plan.manifests_removed
+        );
     }
     if plan.objects_removed == 0 {
         println!("Unused:       no file to remove");
@@ -178,7 +182,7 @@ fn print_plan(plan: &GcReport, keep: Option<usize>) {
     }
     if plan.revisions_dropped > 0 {
         println!(
-            "The files of dropped revisions stay until no kept saved state refers to them; a later `bur gc --keep` deletes them."
+            "The files of dropped revisions stay until no kept saved state refers to them; a later `bur gc` deletes them."
         );
     }
 }
