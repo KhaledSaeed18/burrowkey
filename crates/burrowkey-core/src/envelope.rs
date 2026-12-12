@@ -23,10 +23,6 @@ use crate::keys::{
     ID_LEN, NONCE_LEN, SALT_LEN, TAG_LEN,
 };
 
-// ---------------------------------------------------------------------------
-// Layout (FORMAT §6, §7)
-// ---------------------------------------------------------------------------
-
 /// Magic of an object file.
 pub const OBJECT_MAGIC: [u8; 8] = *b"BKEY1OBJ";
 /// Magic of a manifest file.
@@ -78,10 +74,6 @@ pub const MANIFEST_MIN_FILE_LEN: usize = MANIFEST_PREFIX_LEN + TAG_LEN;
 
 /// Length of the `len` field at the start of every plaintext.
 const LEN_FIELD: usize = 4;
-
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
 
 /// Why a file could not be sealed or opened. Carries no file content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,10 +135,6 @@ impl From<RandomError> for EnvelopeError {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Padding (FORMAT §6, §7)
-// ---------------------------------------------------------------------------
-//
 // SPEC: §6 and §7 do not say which length is padded. Here it is the whole
 // plaintext, `len (4) ‖ CBOR ‖ zero padding`, so the ciphertext has exactly
 // the bucket length and the file is prefix + bucket + 16 bytes.
@@ -239,10 +227,6 @@ fn check_len(len: u64, min: usize, max: usize) -> Result<(), EnvelopeError> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Shared sealing and opening
-// ---------------------------------------------------------------------------
-
 fn read<const N: usize>(bytes: &[u8], offset: usize) -> Option<[u8; N]> {
     bytes.get(offset..offset.checked_add(N)?)?.try_into().ok()
 }
@@ -312,10 +296,6 @@ fn open_body(
 fn len_field(cbor: &[u8]) -> Result<[u8; LEN_FIELD], EnvelopeError> {
     u32::try_from(cbor.len()).map(u32::to_be_bytes).map_err(|_| EnvelopeError::TooLarge)
 }
-
-// ---------------------------------------------------------------------------
-// Objects (FORMAT §6)
-// ---------------------------------------------------------------------------
 
 /// The plaintext prefix of an object file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -448,10 +428,6 @@ pub fn open_object(
     let aad = object_aad(vault_id, prefix.kind, prefix.epoch);
     open_body(rest, &key, &prefix.nonce, &aad)
 }
-
-// ---------------------------------------------------------------------------
-// Manifests (FORMAT §7)
-// ---------------------------------------------------------------------------
 
 /// The plaintext prefix of a manifest file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -632,10 +608,6 @@ pub fn open_manifest(
     open_body(rest, &key, &prefix.nonce, &aad)
 }
 
-// ---------------------------------------------------------------------------
-// Names (FORMAT §3). Lowercase hex only, exact lengths.
-// ---------------------------------------------------------------------------
-
 const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// Lowercase hex of `bytes`.
@@ -735,10 +707,6 @@ pub fn next_gen(gen: u64) -> Option<u64> {
     gen.checked_add(1)
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -767,8 +735,6 @@ mod tests {
     fn cbor(len: usize) -> Vec<u8> {
         (0..len).map(|i| (i % 251) as u8 + 1).collect()
     }
-
-    // ----- padding -----
 
     #[test]
     fn padme_hand_computed() {
@@ -849,8 +815,6 @@ mod tests {
         assert_eq!(open_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), &huge).unwrap_err(), EnvelopeError::TooLarge);
     }
 
-    // ----- round trips -----
-
     #[test]
     fn object_round_trips_at_bucket_boundaries() {
         let root = oroot(EPOCH);
@@ -897,8 +861,6 @@ mod tests {
         assert_ne!(a, b);
         assert_ne!(object_hash(&a), object_hash(&b));
     }
-
-    // ----- tampering -----
 
     fn flip(file: &[u8], bit: usize) -> Vec<u8> {
         let mut out = file.to_vec();
@@ -996,8 +958,6 @@ mod tests {
         assert_eq!(open_manifest(&root, &VAULT_ID, mid(5), &object).unwrap_err(), EnvelopeError::BadMagic);
     }
 
-    // ----- malformed plaintexts, encrypted with the real key -----
-
     #[test]
     fn inconsistent_len_and_padding_are_rejected() {
         let root = oroot(EPOCH);
@@ -1033,8 +993,6 @@ mod tests {
         assert_eq!(open_manifest(&mroot, &VAULT_ID, mid(9), &file).unwrap_err(), EnvelopeError::BadLength);
     }
 
-    // ----- prefixes -----
-
     #[test]
     fn prefixes_parse_from_the_first_bytes_alone() {
         let file = seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, b"r").unwrap();
@@ -1050,8 +1008,6 @@ mod tests {
         assert_eq!(ManifestPrefix::parse(&[]).unwrap_err(), EnvelopeError::TooShort);
     }
 
-    // ----- pinned vectors -----
-    //
     // The expected values come from an independent Python implementation
     // written from FORMAT.md, not from this code.
 
@@ -1077,8 +1033,6 @@ mod tests {
 
     const PINNED_MANIFEST_PREFIX: &str = "424b4559314d414e0000000003d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d100000000000000015b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f";
     const PINNED_MANIFEST_SHA256: &str = "6d39a2ff96e3120e053084f3e4cfebe61ae156a28ff1d21190ea4fc6dd5c6a34";
-
-    // ----- no panics on hostile input -----
 
     proptest::proptest! {
         #[test]
@@ -1114,8 +1068,6 @@ mod tests {
             let _ = parse_hex::<4>(&a);
         }
     }
-
-    // ----- names -----
 
     #[test]
     fn hex_is_strict() {
