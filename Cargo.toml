@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/burrowkey-core"]
+members = ["crates/burrowkey-core", "crates/burrowkey-se"]
 
 [workspace.package]
 version = "0.0.0"
