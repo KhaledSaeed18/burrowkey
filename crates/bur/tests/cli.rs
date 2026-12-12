@@ -1533,6 +1533,46 @@ fn gc_removes_unused_files_and_history_beyond_the_policy() {
 }
 
 #[test]
+fn older_saved_states_go_by_themselves_and_with_gc() {
+    let h = Home::new();
+    h.init();
+    let manifests = h.base().join("vaults").join(h.vault_id()).join("manifests");
+    let add = |from: usize, to: usize| {
+        for i in from..to {
+            let r = h.run(&["add", "token", &format!("t{i}"), "--stdin"], "x");
+            r.ok();
+            assert!(!r.err.contains("not cleaned up"), "{}", r.err);
+        }
+    };
+    add(0, 20);
+    assert_eq!(files_below(&manifests).len(), 21);
+
+    let r = h.run(&["gc"], "y\n");
+    r.ok();
+    assert!(r.out.contains("every revision is kept"), "{}", r.out);
+    assert!(r.out.contains("Saved states: 5 to remove"), "{}", r.out);
+    assert!(r.err.contains("Remove 5 saved state(s)?"), "{}", r.err);
+    assert!(r.err.contains("Removed 5 saved state(s)."), "{}", r.err);
+    assert_eq!(files_below(&manifests).len(), 16);
+
+    // The commit that makes sixteen more than are kept removes them.
+    add(20, 35);
+    assert_eq!(files_below(&manifests).len(), 31);
+    add(35, 36);
+    assert_eq!(files_below(&manifests).len(), 16);
+
+    let r = h.run(&["check"], "");
+    r.ok();
+    assert!(r.out.contains("Saved states: 16 checked"), "{}", r.out);
+    assert!(!r.out.contains("Unused:"), "{}", r.out);
+    assert_eq!(h.run(&["ls"], "").out.lines().count(), 36);
+    assert_eq!(h.run(&["get", "t0", "value"], "").out, "x");
+    let r = h.run(&["gc"], "");
+    r.ok();
+    assert!(r.err.contains("Nothing to remove."), "{}", r.err);
+}
+
+#[test]
 fn gc_asks_separately_before_emptying_the_quarantine() {
     let h = Home::new();
     h.init();
