@@ -32,6 +32,17 @@ jobs:
 
       - run: cargo build --release --locked -p bur
 
+      - name: Inspect the binary
+        run: |
+          bin=target/release/bur
+          test "$("$bin" --version)" = "bur ${TAG#v}"
+          if codesign -d --entitlements - --xml "$bin" 2>/dev/null | grep -q get-task-allow; then
+            echo "the binary allows debugger attach"; exit 1
+          fi
+          if grep -aqE 'BUR_TEST_CRASH|insecure-test-device-key' "$bin"; then
+            echo "the binary holds test-only code"; exit 1
+          fi
+
       - name: Package
         run: |
           name="bur-$TAG-aarch64-apple-darwin"
