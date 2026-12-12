@@ -1,4 +1,4 @@
-//! `bur`, the burrowkey command line (docs/PRODUCT.md).
+//! `bur`, the burrowkey command line.
 //!
 //! Output rules: stdout carries data only (listings, released values);
 //! messages, notes and errors go to stderr; prompts and the Emergency Kit

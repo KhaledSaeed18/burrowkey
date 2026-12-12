@@ -1,5 +1,5 @@
 //! The plaintext of an object of kind 1, an item revision (FORMAT §6), and
-//! the item it carries (PRODUCT §2).
+//! the item it carries.
 
 use std::fmt;
 
@@ -30,7 +30,7 @@ const RECORD_KEYS: [&str; 8] = [
 const ITEM_KEYS: [&str; 6] = ["type", "title", "project", "environment", "tags", "fields"];
 const FIELD_KEYS: [&str; 4] = ["fid", "name", "kind", "value"];
 
-/// The field kinds this version knows (PRODUCT §2).
+/// The field kinds this version knows.
 pub const KNOWN_FIELD_KINDS: [&str; 5] = ["text", "secret", "url", "otp", "file"];
 
 /// A field's kind and value together, so a kind can never carry the wrong
@@ -50,7 +50,7 @@ pub enum FieldValue {
     /// A kind this version does not know, written by a newer one. Kept
     /// byte-for-byte so that editing other fields does not destroy it.
     /// Treat the value as secret.
-    // SPEC: §6 and PRODUCT §2 do not say what a reader does with a field
+    // SPEC: §6 does not say what a reader does with a field
     // kind it does not know. Records carry no version number of their own,
     // so rejecting would make every new kind a breaking change, and
     // dropping would lose data on the next edit; it is preserved instead.
@@ -274,7 +274,7 @@ impl fmt::Debug for Field {
     }
 }
 
-/// `{ type, title, project?, environment?, tags[], fields[] }` (§6, PRODUCT §2).
+/// `{ type, title, project?, environment?, tags[], fields[] }` (§6).
 ///
 /// To edit an item, change a decoded `Item` in place: keys and fields
 /// written by a newer version then survive the edit.

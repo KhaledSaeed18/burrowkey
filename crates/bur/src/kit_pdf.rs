@@ -1,5 +1,5 @@
-//! The Emergency Kit as a one-page PDF to print (PRODUCT §3, first-time
-//! setup): `~/Desktop/burrowkey-emergency-kit.pdf`, mode 0600, never
+//! The Emergency Kit as a one-page PDF to print:
+//! `~/Desktop/burrowkey-emergency-kit.pdf`, mode 0600, never
 //! written over an existing file.
 //!
 //! The PDF is written by hand: one A4 page, the standard built-in fonts

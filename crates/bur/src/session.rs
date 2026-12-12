@@ -1,7 +1,7 @@
 //! Finding the vault, unlocking it, and telling the user what the open
 //! found. Shared by every command that reads or writes items.
 //!
-//! The unlock order (PRODUCT §6, FORMAT §10):
+//! The unlock order (FORMAT §10):
 //! 1. `inspect` decides from local state alone, before any password work,
 //!    which credential applies, and the user is told why when it is not the
 //!    usual one (a credential change in progress, a new Mac, ...).

@@ -1,4 +1,4 @@
-//! A note's text, written in the user's editor (PRODUCT §7).
+//! A note's text, written in the user's editor.
 //!
 //! The text goes to a `0600` file in a new `0700` directory under the
 //! user's temporary directory (on macOS the per-user one, not `/tmp`), the

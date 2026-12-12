@@ -1,4 +1,4 @@
-//! Items as the user sees them (PRODUCT §2, §3 "Naming"): types and their
+//! Items as the user sees them: types and their
 //! starting fields, name rules, and exact addressing.
 //!
 //! An item is addressed as `title`, or `project/title` when it belongs to a
@@ -280,7 +280,7 @@ impl Kind {
         })
     }
 
-    /// Whether the value is masked on a terminal (PRODUCT §7).
+    /// Whether the value is masked on a terminal.
     pub fn is_masked(v: &FieldValue) -> bool {
         !matches!(v, FieldValue::Text(_) | FieldValue::Url(_))
     }
@@ -299,7 +299,7 @@ const fn f(name: &'static str, kind: Kind, ask: bool) -> FieldSpec {
 
 pub const TYPES: [&str; 7] = ["login", "token", "env", "ssh", "database", "file", "note"];
 
-/// Starting fields of each type (PRODUCT §2). Fields not asked for are
+/// Starting fields of each type. Fields not asked for are
 /// known names: `--set` gives them the right kind.
 pub fn template(item_type: &str) -> &'static [FieldSpec] {
     const LOGIN: &[FieldSpec] = &[

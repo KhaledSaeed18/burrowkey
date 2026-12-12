@@ -5,7 +5,7 @@
 //! ~/Library/Application Support/burrowkey/local/<vault_id>/    this Mac's state
 //! ```
 //!
-//! There is one vault (PRODUCT §8: no multiple vaults), found by listing
+//! There is one vault (burrowkey has no multiple vaults), found by listing
 //! `vaults/` and `local/`.
 
 use std::ffi::{CStr, OsString};

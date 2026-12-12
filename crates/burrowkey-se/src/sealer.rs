@@ -77,8 +77,8 @@ impl From<SeError> for SealError {
 ///
 /// Biometry blobs (`se_slot`) report every "Touch ID cannot be used now"
 /// as [`SealError::KeyUnavailable`]: the core turns that into
-/// `TouchIdUnavailable` for `se_slot` and keeps the device identity
-/// (findings item 16). Presence blobs (`secret_key.sealed`) never do, since
+/// `TouchIdUnavailable` for `se_slot` and keeps the device identity.
+/// Presence blobs (`secret_key.sealed`) never do, since
 /// there `KeyUnavailable` sends the user to the kit code.
 pub(crate) fn open_kind(status: Status, class: Class) -> SealError {
     use Status::*;

@@ -1,4 +1,4 @@
-//! `bur run`: run a command with a project's secrets (PRODUCT §4, §5).
+//! `bur run`: run a command with a project's secrets.
 //!
 //! Delivery:
 //! - `--via env` (default): environment variables of the child only.
@@ -99,8 +99,7 @@ const ENV_FILE_VAR: &str = "BURROWKEY_ENV_FILE";
 pub const TEMP_PREFIX: &str = "burrowkey-run-";
 const APPROVALS: &str = "run-approvals";
 
-/// Names that turn a value into code execution (PRODUCT §5, plus others of
-/// the same kind).
+/// Names that turn a value into code execution.
 const DENY_EXACT: &[&str] = &[
     "PATH",
     "BASH_ENV",

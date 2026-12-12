@@ -1,4 +1,4 @@
-//! `burrowkey.toml` (PRODUCT §4): names only, safe to commit.
+//! `burrowkey.toml`: names only, safe to commit.
 //!
 //! A strict parser for the small subset of TOML the file needs, written
 //! here instead of a TOML library:

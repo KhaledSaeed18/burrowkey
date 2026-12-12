@@ -1,5 +1,5 @@
 //! `bur export --plain FILE`: every current item, every secret in clear
-//! text, as JSON (the escape hatch of PRODUCT §5).
+//! text, as JSON: the way out of the tool.
 //!
 //! The JSON is written by hand (the CLI has no serde): strings are escaped
 //! as RFC 8259 requires, and file contents are base64 (RFC 4648, with
@@ -80,8 +80,8 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let mut p = Prompter::new();
 
     // Confirm by typing what is shown, then unlock without Touch ID.
-    // SPEC: PRODUCT §5 says "type the vault name"; v1 vaults have no name,
-    // so the first eight characters of the vault ID are shown and typed.
+    // v1 vaults have no name, so the first eight characters of the vault
+    // ID are shown and typed.
     let id = ctx.parts.vault_id.to_hex();
     let short = &id[..8];
     p.show(&format!(

@@ -574,7 +574,7 @@ fn import_and_run_deliver_to_the_child() {
     assert_eq!(r.code, Some(2));
     let r = h.run_in(&dir, &["run", "--", "echo", "{{BURROWKEY_FILE}}"], "");
     assert_eq!(r.code, Some(2));
-    // No project file and no -p: refused, never guessed (PRODUCT §9 #2).
+    // No project file and no -p: refused, never guessed.
     let r = h.run(&["run", "--", "/usr/bin/env"], "");
     assert_eq!(r.code, Some(2));
     assert_no_secret(&r.out, "run without a project");

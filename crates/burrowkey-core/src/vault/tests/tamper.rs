@@ -351,7 +351,7 @@ fn old_epoch_left_after_a_rekey_and_old_credentials() {
     // The old local tree with the old password, while every file of epoch 1
     // is still there, opens the state from before the change: that is both
     // trees rolled back together (§11.1), and also the window between the
-    // commit and §9 step 9 (see docs/FORMAT-findings.md).
+    // commit and §9 step 9.
     let w = s.world.fork();
     w.restore("local", &old_local);
     let wp = parts(&w, &s.sealer);

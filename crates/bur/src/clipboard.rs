@@ -1,9 +1,9 @@
 //! `get -c`: the clipboard, through `/usr/bin/pbcopy` and `/usr/bin/pbpaste`
 //! by absolute path, with the value on stdin (never in arguments).
 //!
-//! PRODUCT §7 asks for the native pasteboard API with the "concealed" and
+//! The native pasteboard API would allow the "concealed" and
 //! "local only" markers, which clipboard managers and Universal Clipboard
-//! honour. `pbcopy` cannot set them; that needs Objective-C bindings and is
+//! honour. `pbcopy` cannot set them: that needs Objective-C bindings and is
 //! left for later. What this does: hold the terminal for 30 seconds, then
 //! clear the clipboard if it still holds the value; Ctrl-C clears at once.
 

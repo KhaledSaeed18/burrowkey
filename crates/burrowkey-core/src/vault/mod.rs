@@ -34,8 +34,7 @@
 //! the vault tree and the manifest loaded at open.
 //!
 //! Comments cite FORMAT sections; `SPEC:` marks where the code deviates
-//! from or adds to the specification. Each such change is also listed in
-//! `docs/FORMAT-findings.md`.
+//! from or adds to the specification.
 
 mod backup;
 mod commit;
