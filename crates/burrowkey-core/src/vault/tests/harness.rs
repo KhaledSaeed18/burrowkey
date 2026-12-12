@@ -23,7 +23,11 @@
 //!    succeeds; a fresh open needs no repair; and after a re-key, the old
 //!    local tree with the old password does not open the vault;
 //! 5. for `gc`, running it again on the recovered world finishes it: the
-//!    new side is live, `verify` finds nothing wrong and nothing unnamed.
+//!    new side is live, `verify` finds nothing wrong and nothing unnamed;
+//! 6. the follow-up commit of part 4 reports no manifest pruning (§7)
+//!    deferred and leaves this device with less than a batch beyond the
+//!    retained manifests; and where the operation pruned, the commits that
+//!    fill the next batch finish what a crash interrupted.
 //!
 //! Level 2: for a fixed sample of level-1 cases, the recovery open is itself
 //! crashed at every one of its steps (crash modes in rotation), recovered,
@@ -43,6 +47,7 @@ use std::time::Instant;
 use super::*;
 use crate::fs::{CrashMode, SimWorld, TreeSnapshot, Unsynced};
 use crate::record::VersionVector;
+use crate::vault::gc::PRUNE_BATCH;
 use crate::vault::{
     inspect, Authorize, GcPolicy, GcReport, Inspection, NewKit, NewPassword, Notice, RekeyRequest,
     RestoreOffer, RestoreRequest, RETAINED_MANIFESTS,
@@ -568,8 +573,12 @@ fn check(sc: &Scenario, world: &SimWorld, new: &Expect, claims: &[Side]) -> Resu
     }
     let added = Change::create(item("after", "x")).map_err(|e| e.to_string())?;
     match v.commit(&added, T0 + 300) {
-        Ok(r) if !r.hwm_deferred => {}
+        Ok(r) if !r.hwm_deferred && r.prune_deferred.is_none() => {}
         other => return Err(format!("commit after recovery: {other:?}")),
+    }
+    let own = super::retention::own_manifests(world, &v).len();
+    if own >= RETAINED_MANIFESTS + PRUNE_BATCH {
+        return Err(format!("{own} manifests after the follow-up commit"));
     }
     drop(v);
     let (v, report) = Vault::open(
@@ -981,6 +990,74 @@ fn commit_scenarios() -> Vec<Scenario> {
         out.push(scenario(&format!("commit {kind} (§8)"), &s, old, new, op));
     }
     out
+}
+
+/// §7 retention: the commit that fills a batch and removes it. A run that
+/// completes, reports nothing deferred and does not leave exactly the
+/// retained manifests claims the wrong side, so the oracle reports it.
+fn prune_scenario() -> Scenario {
+    let commits = RETAINED_MANIFESTS + PRUNE_BATCH - 1 - 7;
+    let s = super::retention::unpruned(250, commits);
+    let p = parts(&s.world, &s.sealer);
+    let (v, _) = open(&p, Unlock::Password(PW)).unwrap();
+    let before = items(&v);
+    drop(v);
+    let change = Change::create(item("delta", "d1")).unwrap();
+    let op: Op = Box::new(move |p, arm| {
+        let Ok((mut v, _)) = open(p, Unlock::Password(PW)) else {
+            return Run::default();
+        };
+        arm();
+        let r = v.commit(&change, T0 + 30);
+        let world = p.vault_tree.world();
+        let claim = match &r {
+            Ok(report)
+                if !report.hwm_deferred
+                    && report.prune_deferred.is_none()
+                    && super::retention::own_manifests(&world, &v).len() != RETAINED_MANIFESTS =>
+            {
+                Some(Side::Old)
+            }
+            _ => claim(&r, &[VaultError::CommitUncertain]),
+        };
+        Run {
+            claim,
+            new_kit: None,
+        }
+    });
+    let after = items_after(&s, Unlock::Password(PW), &op);
+    let old = Expect::vault(PW, &s.kit, 1, before);
+    let new = Expect::vault(PW, &s.kit, 1, after);
+    let mut sc = scenario("commit: prune a batch of manifests (§7)", &s, old, new, op);
+    // Wherever the crash left it, a batch is full again within
+    // `PRUNE_BATCH` commits, and that commit removes all of it.
+    sc.rerun = Some(Box::new(|p, _| {
+        let (mut v, _) =
+            open(p, Unlock::Password(PW)).map_err(|e| format!("open before commits: {e:?}"))?;
+        let world = p.vault_tree.world();
+        let mut pruned = false;
+        for i in 0..PRUNE_BATCH {
+            let added = Change::create(item(&format!("m{i}"), "x")).map_err(|e| e.to_string())?;
+            match v.commit(&added, T0 + 260 + i as u64) {
+                Ok(r) if !r.hwm_deferred && r.prune_deferred.is_none() => {}
+                other => return Err(format!("commit {i} after recovery: {other:?}")),
+            }
+            let own = super::retention::own_manifests(&world, &v).len();
+            if own >= RETAINED_MANIFESTS + PRUNE_BATCH {
+                return Err(format!("{own} manifests after commit {i}"));
+            }
+            pruned |= own == RETAINED_MANIFESTS;
+        }
+        if !pruned {
+            return Err("the commits after recovery did not prune".into());
+        }
+        let r = v.verify().map_err(|e| format!("verify: {e:?}"))?;
+        if !r.is_intact() {
+            return Err(format!("after pruning: {:?}", r.problems));
+        }
+        Ok(())
+    }));
+    sc
 }
 
 #[derive(Clone, Copy)]
@@ -1569,7 +1646,7 @@ fn gc_rerun(policy: GcPolicy) -> Rerun {
         if policy.empty_quarantine && r.quarantined != 0 {
             return Err(format!("after gc again: {} set aside", r.quarantined));
         }
-        if policy.keep_history.is_some() && r.manifests > RETAINED_MANIFESTS {
+        if r.manifests > RETAINED_MANIFESTS {
             return Err(format!("after gc again: {} manifests", r.manifests));
         }
         match v.gc_plan(&policy) {
@@ -1616,6 +1693,18 @@ fn gc_scenarios() -> Vec<Scenario> {
             &s,
             GcPolicy::default(),
             |r| r.objects_removed == 1 && r.manifests_removed == 0,
+        ));
+    }
+
+    // §7, default policy: manifests beyond the retained ones, short of the
+    // batch a commit removes.
+    {
+        let s = super::retention::unpruned(705, 10);
+        out.push(gc_scenario(
+            "gc: manifests beyond the retained (§7)",
+            &s,
+            GcPolicy::default(),
+            |r| r.manifests_removed == 1 && r.objects_removed == 0,
         ));
     }
 
@@ -1680,6 +1769,7 @@ fn gc_scenarios() -> Vec<Scenario> {
 fn crash_harness() {
     let mut scenarios = vec![create_scenario()];
     scenarios.extend(commit_scenarios());
+    scenarios.push(prune_scenario());
     scenarios.extend(rekey_scenarios());
     scenarios.push(adoption_scenario());
     scenarios.extend(repair_scenarios());
