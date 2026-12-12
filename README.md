@@ -1,12 +1,14 @@
 # burrowkey
 
+[![ci](https://github.com/KhaledSaeed18/burrowkey/actions/workflows/ci.yml/badge.svg)](https://github.com/KhaledSaeed18/burrowkey/actions/workflows/ci.yml)
+
 A local-first, zero-knowledge secrets manager for developers. Passwords, API
 keys, per-project environment variables, SSH keys and files live in one
 encrypted vault on your Mac. The command is `bur`.
 
 > **Status: pre-release, not ready for real secrets.** The cryptographic
 > design has not been reviewed by a cryptographer, the vault format is not
-> frozen, and the Touch ID paths have had little testing on real hardware.
+> frozen, and Touch ID has been tested on one Mac, from Terminal only.
 > Do not make this the only copy of anything you care about.
 
 ## What it does
@@ -45,12 +47,15 @@ bur add token github          # value comes from a hidden prompt
 bur get github                # shows the item with secrets masked
 bur get github -c             # copies the secret, clears it after 30 s
 bur ls                        # list items; never shows a secret
+bur add login gitlab --generate --words 6   # a generated passphrase
+bur add note home-wifi        # opens your editor on a private temporary file
 
 bur import .env               # bring a .env file in as a project environment
 bur run -- npm start          # run a command with the project's secrets
 
 bur backup /Volumes/USB/burrowkey-backup
 bur check                     # verify the whole vault
+bur gc                        # remove files the vault no longer needs
 ```
 
 Run `bur --help` or `bur COMMAND --help` for everything else.
@@ -71,16 +76,22 @@ Crash safety is tested by a harness that interrupts every vault operation at
 every storage step on a simulated filesystem, then checks the vault reopens
 in either its complete old state or its complete new state.
 
+The command-line `backup` and `restore` are also killed at every change to
+disk through the real binary, the parsers of on-disk files are fuzzed, and
+`crates/burrowkey-core/tests/vectors/v1.json` pins the format with test
+vectors.
+
 ## Tests
 
 ```sh
 cargo test --release --workspace
 cargo test --release -p bur --features insecure-file-sealer,insecure-test-kdf
+cargo test --release -p bur --features insecure-file-sealer,insecure-test-kdf,test-crash-points --test crash
 ```
 
-The two `insecure-*` features exist only so tests can run without Touch ID
-and with cheap key derivation. Never use a binary built with them for a real
-vault.
+The `insecure-*` and `test-crash-points` features exist only so tests can
+run without Touch ID, with cheap key derivation, and with crash points
+compiled in. Never use a binary built with them for a real vault.
 
 ## Security
 
