@@ -50,13 +50,6 @@ impl CliError {
         CliError::fail("Cancelled. Nothing changed.")
     }
 
-    /// For commands of PRODUCT.md that this build does not implement.
-    pub fn unavailable(what: &str) -> Self {
-        CliError::fail(format!(
-            "`{what}` is not available in this build of burrowkey. Nothing was changed."
-        ))
-    }
-
     pub fn with_code(mut self, code: u8) -> Self {
         self.code = code;
         self
@@ -143,6 +136,9 @@ pub fn vault_sentence(e: &VaultError) -> String {
         }
         BackupConflict => {
             "The backup folder holds a different file under a name this vault uses. Nothing was overwritten; back up into an empty folder."
+        }
+        UnverifiedManifest => {
+            "A saved state of the vault does not authenticate, so what it refers to is unknown. Nothing was removed; `bur check` names the file."
         }
         NoVault => "There is no vault yet. Create one with `bur init`.",
         CreationIncomplete => {
@@ -287,6 +283,7 @@ mod tests {
             VaultError::RestoreDeclined,
             VaultError::BackupIncomplete,
             VaultError::BackupConflict,
+            VaultError::UnverifiedManifest,
             VaultError::NoVault,
             VaultError::CreationIncomplete,
             VaultError::AlreadyExists,

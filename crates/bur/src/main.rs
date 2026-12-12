@@ -13,6 +13,7 @@ mod clipboard;
 mod cmd_backup;
 mod cmd_check;
 mod cmd_export;
+mod cmd_gc;
 mod cmd_import;
 mod cmd_init;
 mod cmd_items;
@@ -61,6 +62,8 @@ Also:
   check                 Check every saved state and decrypt every revision;
                         --recovery proves your kit opens the vault;
                         --hashes [DIR] checks files without unlocking
+  gc                    Remove files the vault no longer needs; --keep N also
+                        drops history beyond N older revisions; asks first
 
 Recovery:
   backup DIR            Copy the encrypted vault into DIR; safe to repeat
@@ -71,7 +74,7 @@ Recovery:
                         rollback or a missing revision); asks first
   export --plain FILE   Write every item in clear text, as JSON
 
-Not in this build: export to an encrypted archive, gc.
+Not in this build: export to an encrypted archive.
 
 Names: an item is `title`, or `project/title` when it belongs to a project. A
 project's variables for one environment are the env item `project/env`, for
@@ -153,17 +156,9 @@ fn dispatch(argv: &[OsString]) -> Result<u8> {
         "backup" => cmd_backup::backup(rest, sealer),
         "restore" => cmd_backup::restore(rest, sealer),
         "export" => cmd_export::run(rest, sealer),
-        "gc" => not_in_this_build(cmd, rest),
+        "gc" => cmd_gc::run(rest, sealer),
         other => Err(CliError::usage(format!(
             "Unknown command {other:?}. See `bur --help`."
         ))),
     }
-}
-
-fn not_in_this_build(cmd: &str, rest: &[OsString]) -> Result<u8> {
-    if rest.iter().any(|a| a == "--help" || a == "-h") {
-        println!("`bur {cmd}` is described in docs/PRODUCT.md but is not available in this build.");
-        return Ok(EXIT_OK);
-    }
-    Err(CliError::unavailable(&format!("bur {cmd}")))
 }
