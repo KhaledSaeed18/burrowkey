@@ -304,6 +304,7 @@ impl Backend for DiskBackend {
     }
 
     fn mkdir(&self, parent: &DiskDir, name: &str) -> Result<(), FsError> {
+        super::crash_point::step();
         let c = cname(name)?;
         match sys::mkdirat(&parent.file, &c, 0o700) {
             Ok(()) => Ok(()),
@@ -313,6 +314,7 @@ impl Backend for DiskBackend {
     }
 
     fn sync_dir(&self, dir: &DiskDir) -> Result<(), FsError> {
+        super::crash_point::step();
         sys::sync_dir(&dir.file).map_err(|e| io_error("sync directory", &e))
     }
 
@@ -404,6 +406,7 @@ impl Backend for DiskBackend {
     }
 
     fn create_new(&self, dir: &DiskDir, name: &str) -> Result<Option<DiskFile>, FsError> {
+        super::crash_point::step();
         let c = cname(name)?;
         let flags =
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -417,11 +420,13 @@ impl Backend for DiskBackend {
     }
 
     fn write_all(&self, file: &mut DiskFile, data: &[u8]) -> Result<(), FsError> {
+        super::crash_point::step();
         // write_all retries EINTR and continues after short writes.
         file.0.write_all(data).map_err(|e| io_error("write", &e))
     }
 
     fn sync_file(&self, file: &DiskFile) -> Result<(), FsError> {
+        super::crash_point::step();
         sys::full_sync(&file.0).map_err(|e| io_error("sync file", &e))
     }
 
@@ -433,6 +438,7 @@ impl Backend for DiskBackend {
         to_name: &str,
         replace: bool,
     ) -> Result<bool, FsError> {
+        super::crash_point::step();
         let (cf, ct) = (cname(from_name)?, cname(to_name)?);
         let dest = || join(&to.path, to_name);
         if replace {
@@ -481,6 +487,7 @@ impl Backend for DiskBackend {
     }
 
     fn unlink(&self, dir: &DiskDir, name: &str) -> Result<bool, FsError> {
+        super::crash_point::step();
         let c = cname(name)?;
         match sys::unlinkat(&dir.file, &c, 0) {
             Ok(()) => Ok(true),
@@ -493,6 +500,7 @@ impl Backend for DiskBackend {
     }
 
     fn rmdir(&self, dir: &DiskDir, name: &str) -> Result<Rmdir, FsError> {
+        super::crash_point::step();
         let c = cname(name)?;
         match sys::unlinkat(&dir.file, &c, libc::AT_REMOVEDIR) {
             Ok(()) => Ok(Rmdir::Removed),

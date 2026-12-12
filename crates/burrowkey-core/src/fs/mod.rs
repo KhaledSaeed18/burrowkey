@@ -35,6 +35,8 @@ use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[cfg(any(target_vendor = "apple", target_os = "linux"))]
+mod crash_point;
+#[cfg(any(target_vendor = "apple", target_os = "linux"))]
 mod disk;
 mod sim;
 #[cfg(test)]
