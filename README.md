@@ -6,10 +6,11 @@ A local-first, zero-knowledge secrets manager for developers. Passwords, API
 keys, per-project environment variables, SSH keys and files live in one
 encrypted vault on your Mac. The command is `bur`.
 
-> **Status: pre-release, not ready for real secrets.** The cryptographic
-> design has not been reviewed by a cryptographer, the vault format is not
-> frozen, and Touch ID has been tested on one Mac, from Terminal only.
-> Do not make this the only copy of anything you care about.
+> **Status: early release (0.1), not ready to be the only copy of your
+> secrets.** The cryptographic design has not been reviewed by a
+> cryptographer, and Touch ID has been tested on one Mac, from Terminal
+> only. The vault format is frozen as of v0.1.0. Keep a backup and your
+> Emergency Kit.
 
 ## What it does
 
@@ -29,6 +30,23 @@ encrypted vault on your Mac. The command is `bur`.
 - macOS 26 or later on a Mac with a Secure Enclave
 - Rust 1.85 or later
 - Xcode Command Line Tools (the Secure Enclave shim is compiled with `swiftc`)
+
+## Install
+
+Download `bur-<version>-aarch64-apple-darwin.tar.gz` from the
+[releases page](https://github.com/KhaledSaeed18/burrowkey/releases), then
+check it and put `bur` on your `PATH`:
+
+```sh
+shasum -a 256 -c bur-*.tar.gz.sha256
+gh attestation verify bur-*.tar.gz --repo KhaledSaeed18/burrowkey
+tar -xzf bur-*.tar.gz
+sudo install bur-*/bur /usr/local/bin/bur
+```
+
+The binary is not notarised by Apple. If macOS refuses to run it, remove the
+quarantine mark with `xattr -d com.apple.quarantine /usr/local/bin/bur`, or
+build it yourself as below.
 
 ## Build
 
@@ -59,6 +77,13 @@ bur gc                        # remove files the vault no longer needs
 ```
 
 Run `bur --help` or `bur COMMAND --help` for everything else.
+
+## Design
+
+- [docs/FORMAT.md](docs/FORMAT.md): the vault format, version 1, and what
+  it has been tested by.
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what burrowkey defends
+  against, what it does not, and which claims are not tested yet.
 
 ## How it is built
 
