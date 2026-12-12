@@ -31,6 +31,12 @@ use crate::errors::{CliError, Result};
 /// Longest value accepted from a prompt or from stdin: the field limit.
 pub const MAX_VALUE: usize = 1024 * 1024;
 
+/// The prompt for a recovery code typed from the Emergency Kit.
+pub const KIT_PROMPT: &str = "Recovery code from your Emergency Kit (all 11 groups): ";
+
+/// Letters and digits in a recovery code.
+const KIT_CODE_SYMBOLS: usize = burrowkey_core::keys::KIT_CODE_CHARS;
+
 pub fn is_tty(fd: c_int) -> bool {
     // SAFETY: isatty only inspects the descriptor.
     unsafe { libc::isatty(fd) == 1 }
@@ -429,6 +435,27 @@ impl Prompter {
         buf.into_string()
     }
 
+    /// A hidden prompt for the 66-character recovery code. The code is
+    /// printed on several lines, so Enter between lines is accepted: the
+    /// answer ends at Enter once the whole code is in.
+    pub fn kit_code(&mut self, prompt: &str) -> Result<Zeroizing<String>> {
+        self.show(prompt)?;
+        let buf = match self.source()? {
+            Source::Script => {
+                let answer = read_stdin_line()?.ok_or_else(CliError::cancelled)?;
+                eprintln!();
+                answer
+            }
+            Source::Tty(fd) => {
+                let fd = fd.as_raw_fd();
+                let r = read_hidden_until(fd, Some(KIT_CODE_SYMBOLS));
+                write_fd(fd, b"\n");
+                r?
+            }
+        };
+        buf.into_string()
+    }
+
     /// A visible prompt for names and answers (never for secrets).
     pub fn line(&mut self, prompt: &str) -> Result<String> {
         self.show(prompt)?;
@@ -465,6 +492,14 @@ fn write_fd(fd: c_int, mut bytes: &[u8]) {
 }
 
 fn read_hidden(fd: c_int) -> Result<SecretBuf> {
+    read_hidden_until(fd, None)
+}
+
+/// Reads hidden input. With `symbols`, Enter does not end the input until
+/// that many letters and digits have been typed, so a code written on
+/// several lines can be typed or pasted the way it is written. Enter on an
+/// empty answer always ends it.
+fn read_hidden_until(fd: c_int, symbols: Option<usize>) -> Result<SecretBuf> {
     let guard = NoEcho::begin(fd)
         .map_err(|e| CliError::fail(format!("Could not turn off echo on the terminal: {e}.")))?;
     let mut buf = SecretBuf::new();
@@ -479,7 +514,17 @@ fn read_hidden(fd: c_int) -> Result<SecretBuf> {
             Err(e) => return Err(CliError::fail(format!("Could not read the terminal: {e}."))),
         };
         match b {
-            b'\n' | b'\r' => break,
+            b'\n' | b'\r' => {
+                let typed = buf.0.iter().filter(|c| c.is_ascii_alphanumeric()).count();
+                match symbols {
+                    Some(want) if typed > 0 && typed < want => {
+                        buf.push(b' ');
+                        let note = format!("\n  {typed} of {want} characters so far. Keep going: ");
+                        write_fd(fd, note.as_bytes());
+                    }
+                    _ => break,
+                }
+            }
             0x7f | 0x08 => buf.pop_char(),
             0x15 => buf.clear(),
             0x04 if buf.len() == 0 => return Err(CliError::cancelled()),
