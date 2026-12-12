@@ -125,10 +125,6 @@ fn read_u32(bytes: &Bytes, offset: usize) -> u32 {
     u32::from_be_bytes(read(bytes, offset))
 }
 
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
 /// Why a header failed step 1 of FORMAT §5.2 (the strict parse). Every
 /// variant is decided from public bytes; none involves a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,10 +225,6 @@ impl fmt::Display for UnlockError {
 impl std::error::Error for UnlockError {}
 
 const UNIFORM: UnlockError = UnlockError::WrongCredentialsOrDamaged;
-
-// ---------------------------------------------------------------------------
-// The header
-// ---------------------------------------------------------------------------
 
 /// What an unlock yields: the vault key and the Secret Key of the epoch.
 #[derive(Debug)]
@@ -482,14 +474,11 @@ impl Header {
         }
     }
 
-    // ----- unlocking (FORMAT §5.2 steps 2 to 6) -----
-
     /// Unlock with the master password and the Secret Key sealed for this
     /// epoch. Runs Argon2 with the header's parameters under the policy the
     /// header was parsed with.
     pub fn unlock_with_password(&self, password: &Password, secret_key: &SecretKey) -> Result<Unlocked, UnlockError> {
         let salt: [u8; SALT_LEN] = read(&self.bytes, PASSWORD_SLOT + SLOT_OFF_SALT);
-        // Step 2.
         let a = keys::argon2id(password, &salt, self.kdf_params(), &self.policy).map_err(|e| match e {
             KdfError::OutOfMemory => UnlockError::OutOfMemory,
             KdfError::Policy(_) | KdfError::Failed => UNIFORM,
@@ -608,10 +597,6 @@ fn write_slot(
     write(bytes, slot + SLOT_OFF_MAC, &slot_mac);
 }
 
-// ---------------------------------------------------------------------------
-// File names (FORMAT §3)
-// ---------------------------------------------------------------------------
-
 /// A parsed header file name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeaderFileName {
@@ -638,10 +623,6 @@ pub fn parse_header_file_name(name: &str) -> Option<HeaderFileName> {
     let epoch = u32::from_be_bytes(epoch);
     (epoch != 0).then_some(HeaderFileName { epoch, hash_prefix, second_copy })
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -717,8 +698,6 @@ mod tests {
         write(bytes, offset, &value.to_be_bytes());
     }
 
-    // ----- round trip -----
-
     #[test]
     fn build_parse_and_unlock_three_ways() {
         let f = fixture();
@@ -776,8 +755,6 @@ mod tests {
         new.kdf_params = KdfParams { m_kib: 8, t: 4, p: 1 };
         assert_eq!(Header::build(&new, &POLICY).unwrap_err(), BuildError::Policy(PolicyError::PassesTooHigh));
     }
-
-    // ----- tampering -----
 
     #[test]
     fn every_single_bit_flip_prevents_unlock() {
@@ -911,8 +888,6 @@ mod tests {
         }
     }
 
-    // ----- parser -----
-
     #[test]
     fn parse_refuses_wrong_lengths() {
         let f = fixture();
@@ -985,8 +960,6 @@ mod tests {
         assert_eq!(Header::parse(&good, &Policy::V1).unwrap_err(), HeaderError::Policy(PolicyError::MemoryTooLow));
     }
 
-    // ----- names -----
-
     #[test]
     fn file_names() {
         let f = fixture();
@@ -1018,8 +991,6 @@ mod tests {
             assert!(parse_header_file_name(&bad).is_none(), "{bad}");
         }
     }
-
-    // ----- pinned vector -----
 
     /// One complete header from fixed inputs. Any change to the layout, a
     /// label, a derivation or the slot MAC breaks this test.
