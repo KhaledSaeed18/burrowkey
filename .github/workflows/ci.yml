@@ -28,6 +28,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test -p bur --features insecure-file-sealer,insecure-test-kdf
+      - run: cargo test -p bur --features insecure-file-sealer,insecure-test-kdf,test-crash-points --test crash
 
   linux-core:
     runs-on: ubuntu-latest
