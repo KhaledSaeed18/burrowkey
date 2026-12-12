@@ -3,6 +3,7 @@
 
 mod backup;
 mod basic;
+mod gc;
 mod harness;
 mod recovery;
 mod tamper;
