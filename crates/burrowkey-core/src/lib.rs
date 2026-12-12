@@ -8,6 +8,7 @@
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 pub mod cbor;
+pub mod envelope;
 pub mod fs;
 pub mod header;
 pub mod keys;
