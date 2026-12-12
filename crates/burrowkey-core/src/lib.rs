@@ -13,3 +13,4 @@ pub mod fs;
 pub mod header;
 pub mod keys;
 pub mod record;
+pub mod sealer;
