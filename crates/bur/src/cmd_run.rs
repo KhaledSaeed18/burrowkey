@@ -1,6 +1,6 @@
 //! `bur run`: run a command with a project's secrets (PRODUCT §4, §5).
 //!
-//! Delivery (measured in spikes/p6-run-delivery):
+//! Delivery:
 //! - `--via env` (default): environment variables of the child only.
 //! - `--via fd`: the variables are written once to an inherited pipe; the
 //!   child gets `/dev/fd/N` in `BURROWKEY_ENV_FILE` and in place of
@@ -184,7 +184,6 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
         ));
     }
 
-    // Which project and environment.
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::fail(format!("Could not read the current directory: {e}.")))?;
     let found = project_file::find_upwards(&cwd);
@@ -290,7 +289,6 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
         }
     }
 
-    // Names.
     for name in vars.iter().map(|v| &v.name).chain(files.iter().map(|f| &f.name)) {
         if !model::is_env_name(name) {
             return Err(CliError::fail(format!(
@@ -344,7 +342,6 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
     }
     drop(v);
 
-    // Delivery.
     sweep_stale();
     let mut cmd = Command::new(&a.rest[0]);
     let mut temp: Option<TempDir> = None;
@@ -551,10 +548,6 @@ fn exec_error(cmd: &OsStr, e: &std::io::Error) -> CliError {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Approvals of burrowkey.toml (PRODUCT §4 "Trust check")
-// ---------------------------------------------------------------------------
-
 fn approval_key(dir: &Path, content: &[u8]) -> String {
     let mut input = b"burrowkey-run-approval\0".to_vec();
     input.extend_from_slice(dir.as_os_str().as_bytes());
@@ -597,10 +590,6 @@ fn approve<D: DeviceSealer>(ctx: &Ctx<D>, key: &str) -> Result<()> {
         .replace(&rel("tmp")?, &rel(APPROVALS)?, text.as_bytes())
         .map_err(CliError::from_fs)
 }
-
-// ---------------------------------------------------------------------------
-// Temporary files
-// ---------------------------------------------------------------------------
 
 struct TempDir {
     path: PathBuf,
@@ -689,10 +678,6 @@ fn sweep_stale() {
         let _ = std::fs::remove_dir(&dir);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Spawning with signal forwarding
-// ---------------------------------------------------------------------------
 
 static CHILD: AtomicI32 = AtomicI32::new(0);
 

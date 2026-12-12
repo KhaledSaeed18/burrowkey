@@ -54,10 +54,6 @@ pub fn interactive_available() -> bool {
     open_tty().is_ok()
 }
 
-// ---------------------------------------------------------------------------
-// Restoring the terminal from a signal handler or the panic hook
-// ---------------------------------------------------------------------------
-
 struct SavedTermios(UnsafeCell<MaybeUninit<libc::termios>>);
 // SAFETY: written only by the prompting thread before ACTIVE_FD is
 // published (Release) and read only after ACTIVE_FD is seen (Acquire).
@@ -196,10 +192,6 @@ impl Drop for NoEcho {
         ACTIVE_FD.store(-1, Ordering::Release);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Low-level reads
-// ---------------------------------------------------------------------------
 
 enum Byte {
     Got(u8),
@@ -343,10 +335,6 @@ fn open_tty() -> io::Result<OwnedFd> {
     // SAFETY: fd is a fresh descriptor we own.
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
-
-// ---------------------------------------------------------------------------
-// The prompter
-// ---------------------------------------------------------------------------
 
 enum Source {
     Tty(OwnedFd),

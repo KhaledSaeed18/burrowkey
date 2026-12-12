@@ -205,8 +205,6 @@ fn parse_kit(text: &str) -> String {
         .join("-")
 }
 
-// ---------------------------------------------------------------------------
-
 #[test]
 fn help_and_usage_need_no_vault() {
     let h = Home::new();
@@ -308,7 +306,6 @@ fn init_add_get_ls_edit_rm_history() {
     let r = h.run(&["edit", "github"], "\n\n");
     assert!(r.err.contains("No changes."));
 
-    // rm and history.
     let r = h.run(&["rm", "github", "--yes"], "");
     r.ok();
     let r = h.run(&["get", "github"], "");
@@ -351,7 +348,6 @@ fn projects_files_and_name_rules() {
     assert_eq!(r.code, Some(1));
     assert!(r.err.contains("Did you mean myapp/gcp-key?"), "{}", r.err);
     assert!(h.run(&["ls", "-p", "myapp"], "").out.contains("myapp/gcp-key"));
-    // Names.
     assert_eq!(h.run(&["add", "token", "a/b/c", "--stdin"], "x").code, Some(2));
     assert_eq!(h.run(&["add", "env", "noproject"], "").code, Some(2));
     assert_eq!(h.run(&["add", "token", "my app/x", "--stdin"], "x").code, Some(2));

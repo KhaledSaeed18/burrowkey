@@ -12,10 +12,6 @@ use burrowkey_core::record::{Entry, Field, FieldId, FieldValue, Item, ItemId, Ov
 use crate::errors::{CliError, Result};
 use crate::paths::parse_hex;
 
-// ---------------------------------------------------------------------------
-// Names
-// ---------------------------------------------------------------------------
-
 const MAX_NAME: usize = 128;
 
 fn bad(what: &str, name: &str, rule: &str) -> CliError {
@@ -104,10 +100,6 @@ pub fn check_env_name(s: &str) -> Result<()> {
         ))
     }
 }
-
-// ---------------------------------------------------------------------------
-// Addresses
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Addr {
@@ -245,10 +237,6 @@ pub fn name_taken(entries: &[Entry], project: Option<&str>, title: &str) -> bool
         .iter()
         .any(|e| !e.is_deleted() && matches_name(&e.overview, project, title))
 }
-
-// ---------------------------------------------------------------------------
-// Types and fields
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

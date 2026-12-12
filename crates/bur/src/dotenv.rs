@@ -58,7 +58,6 @@ pub fn parse(text: &str, file: &str) -> Result<Parsed> {
         let rest = rest.trim_start();
         let value: Zeroizing<String> = match rest.chars().next() {
             Some(q @ ('\'' | '"' | '`')) => {
-                // Gather lines until the closing quote.
                 let mut body = Zeroizing::new(String::from(&rest[1..]));
                 let close = loop {
                     if let Some(pos) = find_close(&body, q) {

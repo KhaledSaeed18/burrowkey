@@ -157,10 +157,6 @@ fn ask_value(p: &mut Prompter, name: &str, kind: Kind, hint: &str) -> Result<Zer
     }
 }
 
-// ---------------------------------------------------------------------------
-// add
-// ---------------------------------------------------------------------------
-
 pub const ADD_HELP: &str = "\
 Usage: bur add TYPE NAME [options]
 
@@ -392,10 +388,6 @@ fn fill_env<D: DeviceSealer>(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// get
-// ---------------------------------------------------------------------------
-
 pub const GET_HELP: &str = "\
 Usage: bur get NAME [FIELD...] [-c | --reveal]
 
@@ -582,10 +574,6 @@ fn write_stdout(bytes: &[u8]) {
     let _ = out.flush();
 }
 
-// ---------------------------------------------------------------------------
-// ls
-// ---------------------------------------------------------------------------
-
 pub const LS_HELP: &str = "\
 Usage: bur ls [TEXT] [-p PROJECT] [--type TYPE] [--deleted]
 
@@ -683,10 +671,6 @@ pub fn ls<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     write_stdout(out.as_bytes());
     Ok(0)
 }
-
-// ---------------------------------------------------------------------------
-// edit
-// ---------------------------------------------------------------------------
 
 pub const EDIT_HELP: &str = "\
 Usage: bur edit NAME [options]
@@ -853,10 +837,6 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
     Ok(0)
 }
 
-// ---------------------------------------------------------------------------
-// rm
-// ---------------------------------------------------------------------------
-
 pub const RM_HELP: &str = "\
 Usage: bur rm NAME [--yes]
 
@@ -899,10 +879,6 @@ pub fn rm<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     eprintln!("Deleted {shown}. `bur history {shown} --restore` brings it back.");
     Ok(0)
 }
-
-// ---------------------------------------------------------------------------
-// history
-// ---------------------------------------------------------------------------
 
 pub const HISTORY_HELP: &str = "\
 Usage: bur history NAME [--restore [N]]
