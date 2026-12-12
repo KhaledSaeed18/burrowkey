@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a change or an addition
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: The workflow
+      description: What are you trying to do day to day, and where does burrowkey get in the way or fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: burrowkey aims to stay small. Say whether an existing command could cover this with a flag or an item type.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: textarea
+    id: security
+    attributes:
+      label: Security impact
+      description: Does this expose secrets in a new place, add a dependency, or change the vault format?
