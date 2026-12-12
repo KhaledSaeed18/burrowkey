@@ -258,13 +258,13 @@ pub struct NewHeader<'a> {
 
 /// The random values of a header: everything [`Header::build`] does not
 /// take as input.
-struct HeaderRandomness {
-    sk_nonce: [u8; NONCE_LEN],
-    password_slot_id: [u8; ID_LEN],
-    salt: [u8; SALT_LEN],
-    password_wrap_nonce: [u8; NONCE_LEN],
-    recovery_slot_id: [u8; ID_LEN],
-    recovery_wrap_nonce: [u8; NONCE_LEN],
+pub(crate) struct HeaderRandomness {
+    pub(crate) sk_nonce: [u8; NONCE_LEN],
+    pub(crate) password_slot_id: [u8; ID_LEN],
+    pub(crate) salt: [u8; SALT_LEN],
+    pub(crate) password_wrap_nonce: [u8; NONCE_LEN],
+    pub(crate) recovery_slot_id: [u8; ID_LEN],
+    pub(crate) recovery_wrap_nonce: [u8; NONCE_LEN],
 }
 
 impl HeaderRandomness {
@@ -388,7 +388,7 @@ impl Header {
         Self::build_with(new, policy, &HeaderRandomness::generate()?)
     }
 
-    fn build_with(
+    pub(crate) fn build_with(
         new: &NewHeader<'_>,
         policy: &Policy,
         random: &HeaderRandomness,

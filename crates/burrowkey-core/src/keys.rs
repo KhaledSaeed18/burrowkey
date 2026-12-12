@@ -1229,6 +1229,25 @@ pub fn decode_kit_code(
     })
 }
 
+/// The bytes of keys that have no accessor, for the test-vector file.
+#[cfg(test)]
+pub(crate) mod raw {
+    use super::{Argon2Output, ManifestRoot, ObjectRoot, SlotRoot, KEY_LEN};
+
+    pub(crate) fn argon2_output(k: &Argon2Output) -> &[u8; KEY_LEN] {
+        &k.0 .0
+    }
+    pub(crate) fn slot_root(k: &SlotRoot) -> &[u8; KEY_LEN] {
+        &k.0 .0
+    }
+    pub(crate) fn manifest_root(k: &ManifestRoot) -> &[u8; KEY_LEN] {
+        &k.0 .0
+    }
+    pub(crate) fn object_root(k: &ObjectRoot) -> &[u8; KEY_LEN] {
+        &k.0 .0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

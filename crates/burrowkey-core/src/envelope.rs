@@ -396,7 +396,7 @@ fn check_object_args(epoch: u32, kind: u8, cbor: &[u8]) -> Result<(), EnvelopeEr
     Ok(())
 }
 
-fn seal_object_with(
+pub(crate) fn seal_object_with(
     object_root: &ObjectRoot,
     vault_id: &[u8; ID_LEN],
     epoch: u32,
@@ -589,7 +589,7 @@ fn check_manifest_args(id: ManifestId, auth_type: u8, cbor: &[u8]) -> Result<(),
     Ok(())
 }
 
-fn seal_manifest_with(
+pub(crate) fn seal_manifest_with(
     manifest_root: &ManifestRoot,
     vault_id: &[u8; ID_LEN],
     id: ManifestId,
