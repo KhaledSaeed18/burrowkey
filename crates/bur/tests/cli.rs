@@ -213,7 +213,7 @@ fn help_and_usage_need_no_vault() {
     assert!(r.out.contains("add TYPE NAME"));
     for cmd in [
         "add", "get", "ls", "edit", "rm", "run", "import", "key", "check", "init", "history",
-        "backup", "restore", "export",
+        "backup", "restore", "export", "gc",
     ] {
         let r = h.run(&[cmd, "--help"], "");
         assert_eq!(r.code, Some(0), "{cmd} --help");
@@ -225,10 +225,6 @@ fn help_and_usage_need_no_vault() {
     let r = h.run(&["add", "token", "x", "--value", "abc"], "");
     assert_eq!(r.code, Some(2));
     assert!(r.err.contains("Unknown option --value"));
-    // Not implemented yet: said plainly, non-zero.
-    let r = h.run(&["gc"], "");
-    assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("not available in this build"), "{}", r.err);
     // Export is clear text only, and has to be asked for by name.
     let r = h.run(&["export", "v.json"], "");
     assert_eq!(r.code, Some(1));
@@ -1426,6 +1422,144 @@ fn restore_accept_older_after_a_missing_revision() {
     let r = h.run(&["restore", "--accept-older"], &format!("{PW}\n"));
     assert_eq!(r.code, Some(1));
     assert!(r.err.contains("nothing to restore"), "{}", r.err);
+}
+
+#[test]
+fn gc_removes_unused_files_and_history_beyond_the_policy() {
+    let h = Home::new();
+    h.init();
+    h.run(&["add", "token", "first", "--stdin"], "v1").ok();
+    let vault = h.base().join("vaults").join(h.vault_id());
+    let (objects, manifests) = (vault.join("objects"), vault.join("manifests"));
+
+    let r = h.run(&["gc"], "");
+    r.ok();
+    assert!(r.out.contains("every revision is kept"), "{}", r.out);
+    assert!(r.err.contains("Nothing to remove."), "{}", r.err);
+    assert_eq!(h.run(&["gc", "--keep", "x"], "").code, Some(2));
+    assert_eq!(h.run(&["gc", "extra"], "").code, Some(2));
+
+    // A commit that stopped before its manifest: its object is left behind.
+    let hwm = std::fs::read(h.local().join("hwm")).unwrap();
+    let saved = files_below(&manifests);
+    h.run(&["add", "token", "second", "--stdin"], "v1").ok();
+    for f in files_below(&manifests) {
+        if !saved.contains(&f) {
+            std::fs::remove_file(f).unwrap();
+        }
+    }
+    std::fs::write(h.local().join("hwm"), hwm).unwrap();
+    let stored = files_below(&objects).len();
+    let r = h.run(&["check"], "");
+    r.ok();
+    assert!(r.out.contains("Unused:       1 file(s)"), "{}", r.out);
+
+    // It asks, and No removes nothing.
+    let r = h.run(&["gc"], "n\n");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("Remove 1 unused file(s)?"), "{}", r.err);
+    assert!(r.err.contains("Nothing changed."), "{}", r.err);
+    assert_eq!(files_below(&objects).len(), stored);
+    let r = h.run(&["gc"], "y\n");
+    r.ok();
+    assert!(r.out.contains("Unused:       1 file(s)"), "{}", r.out);
+    assert!(r.err.contains("Removed 1 unused file(s)"), "{}", r.err);
+    assert_eq!(files_below(&objects).len(), stored - 1);
+    let r = h.run(&["check"], "");
+    r.ok();
+    assert!(!r.out.contains("Unused:"), "{}", r.out);
+    let r = h.run(&["ls"], "");
+    assert!(r.out.contains("first") && !r.out.contains("second"));
+
+    // History beyond the policy is dropped; what is kept still restores.
+    for value in ["v2", "v3", "v4", "v5"] {
+        h.run(&["edit", "first", "--set", "value", "--stdin"], value)
+            .ok();
+    }
+    assert_eq!(h.run(&["history", "first"], "").out.lines().count(), 5);
+    let stored = files_below(&objects).len();
+    let r = h.run(&["gc", "--keep", "1", "--yes"], "");
+    r.ok();
+    assert!(r.out.contains("3 older revision(s) to drop"), "{}", r.out);
+    assert!(r.err.contains("Dropped 3 older revision(s)."), "{}", r.err);
+    // The saved states before this one still refer to the files.
+    assert_eq!(files_below(&objects).len(), stored);
+    assert_eq!(h.run(&["history", "first"], "").out.lines().count(), 2);
+    h.run(&["check"], "").ok();
+    h.run(&["history", "first", "--restore", "1"], "").ok();
+    assert_eq!(h.run(&["get", "first", "value"], "").out, "v4");
+
+    // Sixteen saved states later the files go too.
+    for i in 0..16 {
+        h.run(&["add", "token", &format!("t{i}"), "--stdin"], "x")
+            .ok();
+    }
+    let stored = files_below(&objects).len();
+    let r = h.run(&["gc", "--keep", "1", "--yes"], "");
+    r.ok();
+    assert!(r.err.contains("removed 3 unused file(s)"), "{}", r.err);
+    assert_eq!(files_below(&objects).len(), stored - 3);
+    assert_eq!(files_below(&manifests).len(), 16);
+    let r = h.run(&["check"], "");
+    r.ok();
+    assert!(r.out.contains("Saved states: 16 checked"), "{}", r.out);
+    assert!(!r.out.contains("Unused:"), "{}", r.out);
+    assert_eq!(h.run(&["get", "first", "value"], "").out, "v4");
+    assert_eq!(h.run(&["history", "first"], "").out.lines().count(), 2);
+    h.run(&["history", "first", "--restore", "1"], "").ok();
+    assert_eq!(h.run(&["get", "first", "value"], "").out, "v5");
+    let r = h.run(&["gc", "--keep", "1", "--yes"], "");
+    r.ok();
+    h.run(&["check"], "").ok();
+}
+
+#[test]
+fn gc_asks_separately_before_emptying_the_quarantine() {
+    let h = Home::new();
+    h.init();
+    h.run(&["add", "token", "first", "--stdin"], "v1").ok();
+    let vault = h.base().join("vaults").join(h.vault_id());
+    let before = files_below(&vault.join("objects"));
+    h.run(&["add", "token", "second", "--stdin"], "v1").ok();
+    for f in files_below(&vault.join("objects")) {
+        if !before.contains(&f) {
+            std::fs::remove_file(f).unwrap();
+        }
+    }
+    h.run(&["restore", "--accept-older"], &format!("{PW}\ny\n"))
+        .ok();
+    let quarantine = vault.join("quarantine");
+    let set_aside = files_below(&quarantine).len();
+    assert!(set_aside > 0);
+
+    // --yes does not answer for the quarantine.
+    let r = h.run(&["gc", "--yes"], "");
+    r.ok();
+    assert!(r.out.contains("Set aside:"), "{}", r.out);
+    assert!(r.err.contains("were left"), "{}", r.err);
+    assert_eq!(files_below(&quarantine).len(), set_aside);
+    let r = h.run(&["gc"], "n\n");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("bur backup DIR"), "{}", r.err);
+    assert_eq!(files_below(&quarantine).len(), set_aside);
+
+    let r = h.run(&["gc"], "y\n");
+    r.ok();
+    assert!(
+        r.err
+            .contains(&format!("Deleted {set_aside} set-aside file(s).")),
+        "{}",
+        r.err
+    );
+    assert!(!quarantine.exists());
+    let r = h.run(&["check"], "");
+    r.ok();
+    assert!(!r.out.contains("Set aside:"), "{}", r.out);
+    let r = h.run(&["ls"], "");
+    assert!(r.out.contains("first") && !r.out.contains("second"));
+    let r = h.run(&["gc"], "");
+    r.ok();
+    assert!(r.err.contains("Nothing to remove."), "{}", r.err);
 }
 
 #[test]
