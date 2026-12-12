@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+
+      - name: Check that the tag matches the workspace version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "bur"))')
+          test "v$version" = "$TAG" || { echo "tag $TAG, workspace version $version"; exit 1; }
+
+      - run: cargo test --workspace --locked
+      - run: cargo test -p bur --locked --features insecure-file-sealer,insecure-test-kdf
+
+      - run: cargo build --release --locked -p bur
+
+      - name: Package
+        run: |
+          name="bur-$TAG-aarch64-apple-darwin"
+          mkdir "$name"
+          cp target/release/bur LICENSE README.md "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          echo "ARCHIVE=$name.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ env.ARCHIVE }}
+
+      # A draft: a person reads it and publishes it.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" --draft --prerelease --generate-notes --verify-tag
