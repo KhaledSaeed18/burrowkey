@@ -562,6 +562,26 @@ impl ManifestBody {
         Some(b)
     }
 
+    /// Drops from every entry the history revisions beyond its newest
+    /// `keep` (`gc`, §7). Heads are never touched, and an entry with
+    /// concurrent heads keeps its whole history. Returns how many revisions
+    /// were dropped.
+    // SPEC: §7 does not say what a history policy keeps. The newest
+    // revisions are kept, and an unresolved conflict keeps everything so
+    // that the revision its heads diverged from stays readable.
+    pub fn trim_history(&mut self, keep: usize) -> usize {
+        let mut dropped = 0;
+        for e in &mut self.entries {
+            if e.has_conflict() || e.history.len() <= keep {
+                continue;
+            }
+            let excess = e.history.len() - keep;
+            e.history.drain(..excess);
+            dropped += excess;
+        }
+        dropped
+    }
+
     /// Entries in `item_id` order.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
@@ -856,6 +876,31 @@ mod tests {
         assert!(b
             .with_object_hashes(|_, rev| (rev != first).then_some(hash(1)))
             .is_none());
+    }
+
+    #[test]
+    fn trim_history_keeps_the_newest_and_spares_conflicts() {
+        let mut b = vector_body();
+        let conflicted = b.entries[0].clone();
+        b.entries[1].history = (10..15)
+            .map(|i| HistoryEntry::new(rev(i), hash(i)))
+            .collect();
+        let heads = b.entries[1].heads.clone();
+
+        let mut same = b.clone();
+        assert_eq!(same.trim_history(5), 0);
+        assert_eq!(same, b);
+
+        assert_eq!(b.trim_history(2), 3);
+        assert_eq!(b.entries[0], conflicted);
+        let kept: Vec<RevId> = b.entries[1].history.iter().map(|h| h.rev_id).collect();
+        assert_eq!(kept, [rev(13), rev(14)]);
+        assert_eq!(b.entries[1].heads, heads);
+        b.validate().unwrap();
+
+        assert_eq!(b.trim_history(0), 2);
+        assert!(b.entries[1].history.is_empty());
+        assert_eq!(b.entries[0], conflicted);
     }
 
     fn vv(pairs: &[(u8, u64)]) -> VersionVector {
