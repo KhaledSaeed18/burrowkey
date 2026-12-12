@@ -97,8 +97,13 @@ impl Home {
     }
 
     pub fn run_in(&self, dir: &Path, args: &[&str], stdin: &str) -> Res {
+        self.run_env(dir, args, stdin, &[])
+    }
+
+    pub fn run_env(&self, dir: &Path, args: &[&str], stdin: &str, env: &[(&str, &str)]) -> Res {
         let mut c = self.cmd(args);
-        c.current_dir(dir)
+        c.envs(env.iter().copied())
+            .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -179,6 +184,19 @@ impl Home {
         assert_no_secret(&r.out, "init stdout");
         assert!(!r.out.contains(&kit), "the kit went to stdout");
         kit
+    }
+
+    /// Another HOME holding a copy of everything in this one.
+    pub fn copy_home(&self) -> Home {
+        let to = Home::new();
+        let status = Command::new("/bin/cp")
+            .arg("-R")
+            .arg(format!("{}/.", self.root.display()))
+            .arg(&to.root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        to
     }
 
     /// Another HOME holding a copy of everything under this one's
