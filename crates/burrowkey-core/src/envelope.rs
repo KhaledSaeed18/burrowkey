@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 
 use crate::header::FORMAT_VERSION;
 use crate::keys::{
-    self, aead_open, aead_seal, info, labels, Field, ManifestRoot, ObjectRoot, RandomError,
-    ID_LEN, NONCE_LEN, SALT_LEN, TAG_LEN,
+    self, aead_open, aead_seal, info, labels, Field, ManifestRoot, ObjectRoot, RandomError, ID_LEN,
+    NONCE_LEN, SALT_LEN, TAG_LEN,
 };
 
 /// Magic of an object file.
@@ -189,7 +189,9 @@ pub fn manifest_padded_len(plaintext_len: usize) -> Option<usize> {
 // 16 MiB - 256 KiB - 4 bytes of CBOR, not 16 MiB - 89.
 pub fn object_file_len(cbor_len: usize) -> Option<usize> {
     let padded = object_padded_len(cbor_len.checked_add(LEN_FIELD)?)?;
-    let file_len = OBJECT_PREFIX_LEN.checked_add(padded)?.checked_add(TAG_LEN)?;
+    let file_len = OBJECT_PREFIX_LEN
+        .checked_add(padded)?
+        .checked_add(TAG_LEN)?;
     (file_len <= OBJECT_MAX_FILE_LEN).then_some(file_len)
 }
 
@@ -200,7 +202,9 @@ pub fn object_file_len(cbor_len: usize) -> Option<usize> {
 // manifest body above 32 MiB - 4 bytes cannot be written at all.
 pub fn manifest_file_len(cbor_len: usize) -> Option<usize> {
     let padded = manifest_padded_len(cbor_len.checked_add(LEN_FIELD)?)?;
-    let file_len = MANIFEST_PREFIX_LEN.checked_add(padded)?.checked_add(TAG_LEN)?;
+    let file_len = MANIFEST_PREFIX_LEN
+        .checked_add(padded)?
+        .checked_add(TAG_LEN)?;
     (file_len <= MANIFEST_MAX_FILE_LEN).then_some(file_len)
 }
 
@@ -265,8 +269,13 @@ fn open_body(
     nonce: &[u8; NONCE_LEN],
     aad: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, EnvelopeError> {
-    let ciphertext_len = rest.len().checked_sub(TAG_LEN).ok_or(EnvelopeError::TooShort)?;
-    let (ciphertext, tag) = rest.split_at_checked(ciphertext_len).ok_or(EnvelopeError::TooShort)?;
+    let ciphertext_len = rest
+        .len()
+        .checked_sub(TAG_LEN)
+        .ok_or(EnvelopeError::TooShort)?;
+    let (ciphertext, tag) = rest
+        .split_at_checked(ciphertext_len)
+        .ok_or(EnvelopeError::TooShort)?;
     let tag: [u8; TAG_LEN] = tag.try_into().map_err(|_| EnvelopeError::TooShort)?;
 
     let mut plaintext = Zeroizing::new(ciphertext.to_vec());
@@ -279,7 +288,8 @@ fn open_body(
     // other buckets. The plaintext is authenticated, so only a key holder
     // can choose its padding.
     let len_bytes: [u8; LEN_FIELD] = read(&plaintext, 0).ok_or(EnvelopeError::BadLength)?;
-    let len = usize::try_from(u32::from_be_bytes(len_bytes)).map_err(|_| EnvelopeError::BadLength)?;
+    let len =
+        usize::try_from(u32::from_be_bytes(len_bytes)).map_err(|_| EnvelopeError::BadLength)?;
     let end = LEN_FIELD.checked_add(len).ok_or(EnvelopeError::BadLength)?;
     let padding = plaintext.get(end..).ok_or(EnvelopeError::BadLength)?;
     if padding.iter().any(|&b| b != 0) {
@@ -294,7 +304,9 @@ fn open_body(
 }
 
 fn len_field(cbor: &[u8]) -> Result<[u8; LEN_FIELD], EnvelopeError> {
-    u32::try_from(cbor.len()).map(u32::to_be_bytes).map_err(|_| EnvelopeError::TooLarge)
+    u32::try_from(cbor.len())
+        .map(u32::to_be_bytes)
+        .map_err(|_| EnvelopeError::TooLarge)
 }
 
 /// The plaintext prefix of an object file.
@@ -326,7 +338,12 @@ impl ObjectPrefix {
         if kind != KIND_ITEM_REVISION {
             return Err(EnvelopeError::UnsupportedKind);
         }
-        Ok(ObjectPrefix { kind, epoch: u32::from_be_bytes(epoch), file_salt, nonce })
+        Ok(ObjectPrefix {
+            kind,
+            epoch: u32::from_be_bytes(epoch),
+            file_salt,
+            nonce,
+        })
     }
 
     fn to_bytes(&self) -> [u8; OBJECT_PREFIX_LEN] {
@@ -344,7 +361,12 @@ impl ObjectPrefix {
 fn object_aad(vault_id: &[u8; ID_LEN], kind: u8, epoch: u32) -> Vec<u8> {
     info(
         labels::OBJECT_AAD,
-        &[Field::U16(FORMAT_VERSION), Field::Id(vault_id), Field::U8(kind), Field::U32(epoch)],
+        &[
+            Field::U16(FORMAT_VERSION),
+            Field::Id(vault_id),
+            Field::U8(kind),
+            Field::U32(epoch),
+        ],
     )
 }
 
@@ -386,7 +408,18 @@ fn seal_object_with(
     check_object_args(epoch, kind, cbor)?;
     let len = len_field(cbor)?;
     let padded = object_padded_len(LEN_FIELD + cbor.len()).ok_or(EnvelopeError::TooLarge)?;
-    seal_object_plaintext(object_root, vault_id, &ObjectPrefix { kind, epoch, file_salt, nonce }, &[&len, cbor], padded)
+    seal_object_plaintext(
+        object_root,
+        vault_id,
+        &ObjectPrefix {
+            kind,
+            epoch,
+            file_salt,
+            nonce,
+        },
+        &[&len, cbor],
+        padded,
+    )
 }
 
 /// The last step of sealing, without any checks, so tests can encrypt
@@ -400,7 +433,14 @@ fn seal_object_plaintext(
 ) -> Result<Vec<u8>, EnvelopeError> {
     let key = keys::object_key(object_root, prefix.kind, &prefix.file_salt);
     let aad = object_aad(vault_id, prefix.kind, prefix.epoch);
-    Ok(seal_padded(&prefix.to_bytes(), plaintext, padded_len, &key, &prefix.nonce, &aad))
+    Ok(seal_padded(
+        &prefix.to_bytes(),
+        plaintext,
+        padded_len,
+        &key,
+        &prefix.nonce,
+        &aad,
+    ))
 }
 
 /// Open an object file and return its CBOR (FORMAT §6, checks 2, 3 and 5).
@@ -423,7 +463,9 @@ pub fn open_object(
     if prefix.epoch != epoch {
         return Err(EnvelopeError::EpochMismatch);
     }
-    let rest = file.get(OBJECT_PREFIX_LEN..).ok_or(EnvelopeError::TooShort)?;
+    let rest = file
+        .get(OBJECT_PREFIX_LEN..)
+        .ok_or(EnvelopeError::TooShort)?;
     let key = keys::object_key(object_root, prefix.kind, &prefix.file_salt);
     let aad = object_aad(vault_id, prefix.kind, prefix.epoch);
     open_body(rest, &key, &prefix.nonce, &aad)
@@ -525,7 +567,15 @@ pub fn seal_manifest(
     check_manifest_args(id, auth_type, cbor)?;
     let file_salt = keys::random_salt()?;
     let nonce = keys::random_nonce()?;
-    seal_manifest_with(manifest_root, vault_id, id, auth_type, cbor, file_salt, nonce)
+    seal_manifest_with(
+        manifest_root,
+        vault_id,
+        id,
+        auth_type,
+        cbor,
+        file_salt,
+        nonce,
+    )
 }
 
 fn check_manifest_args(id: ManifestId, auth_type: u8, cbor: &[u8]) -> Result<(), EnvelopeError> {
@@ -571,9 +621,21 @@ fn seal_manifest_plaintext(
     plaintext: &[&[u8]],
     padded_len: usize,
 ) -> Result<Vec<u8>, EnvelopeError> {
-    let key = keys::manifest_key(manifest_root, &prefix.device_id, prefix.gen, &prefix.file_salt);
+    let key = keys::manifest_key(
+        manifest_root,
+        &prefix.device_id,
+        prefix.gen,
+        &prefix.file_salt,
+    );
     let aad = manifest_aad(vault_id, prefix);
-    Ok(seal_padded(&prefix.to_bytes(), plaintext, padded_len, &key, &prefix.nonce, &aad))
+    Ok(seal_padded(
+        &prefix.to_bytes(),
+        plaintext,
+        padded_len,
+        &key,
+        &prefix.nonce,
+        &aad,
+    ))
 }
 
 /// Open manifest `expected` and return its CBOR body (FORMAT §7).
@@ -602,8 +664,15 @@ pub fn open_manifest(
     if prefix.gen != expected.gen {
         return Err(EnvelopeError::GenMismatch);
     }
-    let rest = file.get(MANIFEST_PREFIX_LEN..).ok_or(EnvelopeError::TooShort)?;
-    let key = keys::manifest_key(manifest_root, &prefix.device_id, prefix.gen, &prefix.file_salt);
+    let rest = file
+        .get(MANIFEST_PREFIX_LEN..)
+        .ok_or(EnvelopeError::TooShort)?;
+    let key = keys::manifest_key(
+        manifest_root,
+        &prefix.device_id,
+        prefix.gen,
+        &prefix.file_salt,
+    );
     let aad = manifest_aad(vault_id, &prefix);
     open_body(rest, &key, &prefix.nonce, &aad)
 }
@@ -729,7 +798,11 @@ mod tests {
     }
 
     fn mid(gen: u64) -> ManifestId {
-        ManifestId { epoch: EPOCH, device_id: DEVICE_ID, gen }
+        ManifestId {
+            epoch: EPOCH,
+            device_id: DEVICE_ID,
+            gen,
+        }
     }
 
     fn cbor(len: usize) -> Vec<u8> {
@@ -776,18 +849,30 @@ mod tests {
     fn size_limits_for_sealing() {
         // Objects: Padmé rounds to multiples of 256 KiB just below 16 MiB.
         let max_cbor = 16 * 1024 * 1024 - 256 * 1024 - 4;
-        assert_eq!(object_file_len(max_cbor), Some(69 + 16 * 1024 * 1024 - 256 * 1024 + 16));
+        assert_eq!(
+            object_file_len(max_cbor),
+            Some(69 + 16 * 1024 * 1024 - 256 * 1024 + 16)
+        );
         assert_eq!(object_file_len(max_cbor + 1), None);
         assert_eq!(object_file_len(usize::MAX), None);
         // Manifests: powers of two stop at 32 MiB.
         let max_cbor = 32 * 1024 * 1024 - 4;
-        assert_eq!(manifest_file_len(max_cbor), Some(93 + 32 * 1024 * 1024 + 16));
+        assert_eq!(
+            manifest_file_len(max_cbor),
+            Some(93 + 32 * 1024 * 1024 + 16)
+        );
         assert_eq!(manifest_file_len(max_cbor + 1), None);
         // Rejected before anything is allocated or encrypted.
         let big = vec![0u8; max_cbor + 1];
-        assert_eq!(seal_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), 0, &big).unwrap_err(), EnvelopeError::TooLarge);
+        assert_eq!(
+            seal_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), 0, &big).unwrap_err(),
+            EnvelopeError::TooLarge
+        );
         let big = vec![0u8; 16 * 1024 * 1024 - 256 * 1024 - 3];
-        assert_eq!(seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, &big).unwrap_err(), EnvelopeError::TooLarge);
+        assert_eq!(
+            seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, &big).unwrap_err(),
+            EnvelopeError::TooLarge
+        );
     }
 
     #[test]
@@ -795,24 +880,48 @@ mod tests {
         assert_eq!(check_object_file_len(84), Err(EnvelopeError::TooShort));
         assert_eq!(check_object_file_len(85), Ok(()));
         assert_eq!(check_object_file_len(16 << 20), Ok(()));
-        assert_eq!(check_object_file_len((16 << 20) + 1), Err(EnvelopeError::TooLarge));
-        assert_eq!(check_object_file_len(u64::MAX), Err(EnvelopeError::TooLarge));
+        assert_eq!(
+            check_object_file_len((16 << 20) + 1),
+            Err(EnvelopeError::TooLarge)
+        );
+        assert_eq!(
+            check_object_file_len(u64::MAX),
+            Err(EnvelopeError::TooLarge)
+        );
         assert_eq!(check_manifest_file_len(108), Err(EnvelopeError::TooShort));
         assert_eq!(check_manifest_file_len(109), Ok(()));
-        assert_eq!(check_manifest_file_len((64 << 20) + 1), Err(EnvelopeError::TooLarge));
+        assert_eq!(
+            check_manifest_file_len((64 << 20) + 1),
+            Err(EnvelopeError::TooLarge)
+        );
 
         let root = oroot(EPOCH);
-        assert_eq!(open_object(&root, &VAULT_ID, EPOCH, &[]).unwrap_err(), EnvelopeError::TooShort);
+        assert_eq!(
+            open_object(&root, &VAULT_ID, EPOCH, &[]).unwrap_err(),
+            EnvelopeError::TooShort
+        );
         let sealed = seal_object(&root, &VAULT_ID, EPOCH, 1, b"x").unwrap();
-        assert_eq!(open_object(&root, &VAULT_ID, EPOCH, &sealed[..84]).unwrap_err(), EnvelopeError::TooShort);
+        assert_eq!(
+            open_object(&root, &VAULT_ID, EPOCH, &sealed[..84]).unwrap_err(),
+            EnvelopeError::TooShort
+        );
         // Exactly prefix + tag: passes the size check, fails authentication.
-        assert_eq!(open_object(&root, &VAULT_ID, EPOCH, &sealed[..85]).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_object(&root, &VAULT_ID, EPOCH, &sealed[..85]).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         let mut huge = sealed.clone();
         huge.resize((16 << 20) + 1, 0);
-        assert_eq!(open_object(&root, &VAULT_ID, EPOCH, &huge).unwrap_err(), EnvelopeError::TooLarge);
+        assert_eq!(
+            open_object(&root, &VAULT_ID, EPOCH, &huge).unwrap_err(),
+            EnvelopeError::TooLarge
+        );
         let mut huge = seal_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), 0, b"x").unwrap();
         huge.resize((64 << 20) + 1, 0);
-        assert_eq!(open_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), &huge).unwrap_err(), EnvelopeError::TooLarge);
+        assert_eq!(
+            open_manifest(&mroot(EPOCH), &VAULT_ID, mid(1), &huge).unwrap_err(),
+            EnvelopeError::TooLarge
+        );
     }
 
     #[test]
@@ -829,7 +938,11 @@ mod tests {
         ] {
             let content = cbor(cbor_len);
             let file = seal_object(&root, &VAULT_ID, EPOCH, 1, &content).unwrap();
-            assert_eq!(file.len(), OBJECT_PREFIX_LEN + padded + TAG_LEN, "cbor {cbor_len}");
+            assert_eq!(
+                file.len(),
+                OBJECT_PREFIX_LEN + padded + TAG_LEN,
+                "cbor {cbor_len}"
+            );
             assert_eq!(object_file_len(cbor_len), Some(file.len()));
             let opened = open_object(&root, &VAULT_ID, EPOCH, &file).unwrap();
             assert_eq!(&opened[..], &content[..], "cbor {cbor_len}");
@@ -841,15 +954,28 @@ mod tests {
     #[test]
     fn manifest_round_trips_at_bucket_boundaries() {
         let root = mroot(EPOCH);
-        for (cbor_len, padded) in [(0, 4096), (4092, 4096), (4093, 8192), (65_532, 65_536), (65_533, 131_072)] {
+        for (cbor_len, padded) in [
+            (0, 4096),
+            (4092, 4096),
+            (4093, 8192),
+            (65_532, 65_536),
+            (65_533, 131_072),
+        ] {
             let content = cbor(cbor_len);
             let file = seal_manifest(&root, &VAULT_ID, mid(7), 0, &content).unwrap();
-            assert_eq!(file.len(), MANIFEST_PREFIX_LEN + padded + TAG_LEN, "cbor {cbor_len}");
+            assert_eq!(
+                file.len(),
+                MANIFEST_PREFIX_LEN + padded + TAG_LEN,
+                "cbor {cbor_len}"
+            );
             assert_eq!(manifest_file_len(cbor_len), Some(file.len()));
             let opened = open_manifest(&root, &VAULT_ID, mid(7), &file).unwrap();
             assert_eq!(&opened[..], &content[..], "cbor {cbor_len}");
             let prefix = ManifestPrefix::parse(&file[..MANIFEST_PREFIX_LEN]).unwrap();
-            assert_eq!((prefix.auth_type, prefix.epoch, prefix.device_id, prefix.gen), (0, EPOCH, DEVICE_ID, 7));
+            assert_eq!(
+                (prefix.auth_type, prefix.epoch, prefix.device_id, prefix.gen),
+                (0, EPOCH, DEVICE_ID, 7)
+            );
         }
     }
 
@@ -873,7 +999,10 @@ mod tests {
         let root = oroot(EPOCH);
         let file = seal_object(&root, &VAULT_ID, EPOCH, 1, b"\xa1\x61k\x61v").unwrap();
         for bit in 0..file.len() * 8 {
-            assert!(open_object(&root, &VAULT_ID, EPOCH, &flip(&file, bit)).is_err(), "bit {bit}");
+            assert!(
+                open_object(&root, &VAULT_ID, EPOCH, &flip(&file, bit)).is_err(),
+                "bit {bit}"
+            );
         }
     }
 
@@ -888,7 +1017,10 @@ mod tests {
             let byte = bit / 8;
             let exhaustive = byte < MANIFEST_PREFIX_LEN + 64 || byte >= body_end - 64;
             if exhaustive || bit % 8 == byte % 8 {
-                assert!(open_manifest(&root, &VAULT_ID, mid(2), &flip(&file, bit)).is_err(), "bit {bit}");
+                assert!(
+                    open_manifest(&root, &VAULT_ID, mid(2), &flip(&file, bit)).is_err(),
+                    "bit {bit}"
+                );
             }
         }
     }
@@ -899,31 +1031,76 @@ mod tests {
         // Another vault: the root differs, and so does the AAD.
         let other_vault = [0xB8; 16];
         let other_root = keys::object_root(&vk(), &other_vault, EPOCH);
-        assert_eq!(open_object(&other_root, &other_vault, EPOCH, &file).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_object(&other_root, &other_vault, EPOCH, &file).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         // Same root, other vault_id in the AAD only.
-        assert_eq!(open_object(&oroot(EPOCH), &other_vault, EPOCH, &file).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_object(&oroot(EPOCH), &other_vault, EPOCH, &file).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         // Another epoch: refused from the prefix, before decryption.
-        assert_eq!(open_object(&oroot(EPOCH + 1), &VAULT_ID, EPOCH + 1, &file).unwrap_err(), EnvelopeError::EpochMismatch);
+        assert_eq!(
+            open_object(&oroot(EPOCH + 1), &VAULT_ID, EPOCH + 1, &file).unwrap_err(),
+            EnvelopeError::EpochMismatch
+        );
         // The epoch field rewritten to match: authentication fails.
         let mut moved = file.clone();
         moved[OBJECT_OFF_EPOCH..OBJECT_OFF_FILE_SALT].copy_from_slice(&(EPOCH + 1).to_be_bytes());
-        assert_eq!(open_object(&oroot(EPOCH + 1), &VAULT_ID, EPOCH + 1, &moved).unwrap_err(), EnvelopeError::Decrypt);
-        assert_eq!(open_object(&oroot(EPOCH), &VAULT_ID, EPOCH + 1, &moved).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_object(&oroot(EPOCH + 1), &VAULT_ID, EPOCH + 1, &moved).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
+        assert_eq!(
+            open_object(&oroot(EPOCH), &VAULT_ID, EPOCH + 1, &moved).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         // Another kind: refused at seal, and refused at open even when the
         // whole file was sealed for it with the real key.
-        assert_eq!(seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 2, b"r").unwrap_err(), EnvelopeError::UnsupportedKind);
-        let prefix = ObjectPrefix { kind: 2, epoch: EPOCH, file_salt: [1; 32], nonce: [2; 24] };
-        let kind2 = seal_object_plaintext(&oroot(EPOCH), &VAULT_ID, &prefix, &[&[0, 0, 0, 1], b"r"], 1024).unwrap();
-        assert_eq!(open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &kind2).unwrap_err(), EnvelopeError::UnsupportedKind);
+        assert_eq!(
+            seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 2, b"r").unwrap_err(),
+            EnvelopeError::UnsupportedKind
+        );
+        let prefix = ObjectPrefix {
+            kind: 2,
+            epoch: EPOCH,
+            file_salt: [1; 32],
+            nonce: [2; 24],
+        };
+        let kind2 = seal_object_plaintext(
+            &oroot(EPOCH),
+            &VAULT_ID,
+            &prefix,
+            &[&[0, 0, 0, 1], b"r"],
+            1024,
+        )
+        .unwrap();
+        assert_eq!(
+            open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &kind2).unwrap_err(),
+            EnvelopeError::UnsupportedKind
+        );
         let mut patched = file.clone();
         patched[OBJECT_OFF_KIND] = 2;
-        assert_eq!(open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &patched).unwrap_err(), EnvelopeError::UnsupportedKind);
+        assert_eq!(
+            open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &patched).unwrap_err(),
+            EnvelopeError::UnsupportedKind
+        );
         // Wrong magic.
         let mut bad = file.clone();
         bad[..8].copy_from_slice(b"BKEY1MAN");
-        assert_eq!(open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &bad).unwrap_err(), EnvelopeError::BadMagic);
-        assert_eq!(open_object(&oroot(EPOCH), &VAULT_ID, 0, &file).unwrap_err(), EnvelopeError::ZeroEpochOrGen);
-        assert_eq!(seal_object(&oroot(EPOCH), &VAULT_ID, 0, 1, b"r").unwrap_err(), EnvelopeError::ZeroEpochOrGen);
+        assert_eq!(
+            open_object(&oroot(EPOCH), &VAULT_ID, EPOCH, &bad).unwrap_err(),
+            EnvelopeError::BadMagic
+        );
+        assert_eq!(
+            open_object(&oroot(EPOCH), &VAULT_ID, 0, &file).unwrap_err(),
+            EnvelopeError::ZeroEpochOrGen
+        );
+        assert_eq!(
+            seal_object(&oroot(EPOCH), &VAULT_ID, 0, 1, b"r").unwrap_err(),
+            EnvelopeError::ZeroEpochOrGen
+        );
     }
 
     #[test]
@@ -931,37 +1108,81 @@ mod tests {
         let root = mroot(EPOCH);
         let file = seal_manifest(&root, &VAULT_ID, mid(5), 0, b"body").unwrap();
         // Moved to another device's directory or another generation's name.
-        let other_device = ManifestId { device_id: [0xD2; 16], ..mid(5) };
-        assert_eq!(open_manifest(&root, &VAULT_ID, other_device, &file).unwrap_err(), EnvelopeError::DeviceMismatch);
-        assert_eq!(open_manifest(&root, &VAULT_ID, mid(6), &file).unwrap_err(), EnvelopeError::GenMismatch);
-        let other_epoch = ManifestId { epoch: EPOCH + 1, ..mid(5) };
-        assert_eq!(open_manifest(&mroot(EPOCH + 1), &VAULT_ID, other_epoch, &file).unwrap_err(), EnvelopeError::EpochMismatch);
+        let other_device = ManifestId {
+            device_id: [0xD2; 16],
+            ..mid(5)
+        };
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, other_device, &file).unwrap_err(),
+            EnvelopeError::DeviceMismatch
+        );
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, mid(6), &file).unwrap_err(),
+            EnvelopeError::GenMismatch
+        );
+        let other_epoch = ManifestId {
+            epoch: EPOCH + 1,
+            ..mid(5)
+        };
+        assert_eq!(
+            open_manifest(&mroot(EPOCH + 1), &VAULT_ID, other_epoch, &file).unwrap_err(),
+            EnvelopeError::EpochMismatch
+        );
         // ... with the prefix rewritten to match the new place.
         let mut moved = file.clone();
         moved[MANIFEST_OFF_DEVICE_ID..MANIFEST_OFF_GEN].copy_from_slice(&[0xD2; 16]);
-        assert_eq!(open_manifest(&root, &VAULT_ID, other_device, &moved).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, other_device, &moved).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         let mut moved = file.clone();
         moved[MANIFEST_OFF_GEN..MANIFEST_OFF_FILE_SALT].copy_from_slice(&6u64.to_be_bytes());
-        assert_eq!(open_manifest(&root, &VAULT_ID, mid(6), &moved).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, mid(6), &moved).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         // Another vault.
         let other_vault = [0xB8; 16];
-        assert_eq!(open_manifest(&root, &other_vault, mid(5), &file).unwrap_err(), EnvelopeError::Decrypt);
+        assert_eq!(
+            open_manifest(&root, &other_vault, mid(5), &file).unwrap_err(),
+            EnvelopeError::Decrypt
+        );
         // auth_type.
         let mut patched = file.clone();
         patched[MANIFEST_OFF_AUTH_TYPE] = 1;
-        assert_eq!(open_manifest(&root, &VAULT_ID, mid(5), &patched).unwrap_err(), EnvelopeError::UnsupportedAuthType);
-        assert_eq!(seal_manifest(&root, &VAULT_ID, mid(5), 1, b"b").unwrap_err(), EnvelopeError::UnsupportedAuthType);
-        assert_eq!(seal_manifest(&root, &VAULT_ID, mid(0), 0, b"b").unwrap_err(), EnvelopeError::ZeroEpochOrGen);
-        assert_eq!(open_manifest(&root, &VAULT_ID, mid(0), &file).unwrap_err(), EnvelopeError::ZeroEpochOrGen);
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, mid(5), &patched).unwrap_err(),
+            EnvelopeError::UnsupportedAuthType
+        );
+        assert_eq!(
+            seal_manifest(&root, &VAULT_ID, mid(5), 1, b"b").unwrap_err(),
+            EnvelopeError::UnsupportedAuthType
+        );
+        assert_eq!(
+            seal_manifest(&root, &VAULT_ID, mid(0), 0, b"b").unwrap_err(),
+            EnvelopeError::ZeroEpochOrGen
+        );
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, mid(0), &file).unwrap_err(),
+            EnvelopeError::ZeroEpochOrGen
+        );
         // An object is not a manifest.
         let object = seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, b"body").unwrap();
-        assert_eq!(open_manifest(&root, &VAULT_ID, mid(5), &object).unwrap_err(), EnvelopeError::BadMagic);
+        assert_eq!(
+            open_manifest(&root, &VAULT_ID, mid(5), &object).unwrap_err(),
+            EnvelopeError::BadMagic
+        );
     }
 
     #[test]
     fn inconsistent_len_and_padding_are_rejected() {
         let root = oroot(EPOCH);
-        let prefix = ObjectPrefix { kind: 1, epoch: EPOCH, file_salt: [3; 32], nonce: [4; 24] };
+        let prefix = ObjectPrefix {
+            kind: 1,
+            epoch: EPOCH,
+            file_salt: [3; 32],
+            nonce: [4; 24],
+        };
         let open = |plaintext: &[&[u8]], padded: usize| {
             let file = seal_object_plaintext(&root, &VAULT_ID, &prefix, plaintext, padded).unwrap();
             open_object(&root, &VAULT_ID, EPOCH, &file)
@@ -970,27 +1191,64 @@ mod tests {
         assert_eq!(&open(&[&[0, 0, 0, 2], b"ok"], 1024).unwrap()[..], b"ok");
         // len exactly fills the plaintext: accepted (no padding at all).
         let full = vec![7u8; 1020];
-        assert_eq!(open(&[&1020u32.to_be_bytes(), &full], 1024).unwrap().len(), 1020);
+        assert_eq!(
+            open(&[&1020u32.to_be_bytes(), &full], 1024).unwrap().len(),
+            1020
+        );
         // len one byte too long.
-        assert_eq!(open(&[&1021u32.to_be_bytes(), &full], 1024).unwrap_err(), EnvelopeError::BadLength);
-        assert_eq!(open(&[&u32::MAX.to_be_bytes()], 1024).unwrap_err(), EnvelopeError::BadLength);
+        assert_eq!(
+            open(&[&1021u32.to_be_bytes(), &full], 1024).unwrap_err(),
+            EnvelopeError::BadLength
+        );
+        assert_eq!(
+            open(&[&u32::MAX.to_be_bytes()], 1024).unwrap_err(),
+            EnvelopeError::BadLength
+        );
         // Shorter than the len field itself.
         assert_eq!(open(&[&[0, 0]], 2).unwrap_err(), EnvelopeError::BadLength);
         assert_eq!(open(&[], 0).unwrap_err(), EnvelopeError::BadLength);
         // Non-zero padding, first and last byte.
-        assert_eq!(open(&[&[0, 0, 0, 2], b"ok", &[1]], 1024).unwrap_err(), EnvelopeError::NonZeroPadding);
+        assert_eq!(
+            open(&[&[0, 0, 0, 2], b"ok", &[1]], 1024).unwrap_err(),
+            EnvelopeError::NonZeroPadding
+        );
         let mut tail = vec![0u8; 1018];
         tail[1017] = 0x80;
-        assert_eq!(open(&[&[0, 0, 0, 2], b"ok", &tail], 1024).unwrap_err(), EnvelopeError::NonZeroPadding);
+        assert_eq!(
+            open(&[&[0, 0, 0, 2], b"ok", &tail], 1024).unwrap_err(),
+            EnvelopeError::NonZeroPadding
+        );
         // A padding length that is not this writer's bucket is accepted.
         assert_eq!(&open(&[&[0, 0, 0, 2], b"ok"], 100).unwrap()[..], b"ok");
 
         let mroot = mroot(EPOCH);
-        let mprefix = ManifestPrefix { auth_type: 0, epoch: EPOCH, device_id: DEVICE_ID, gen: 9, file_salt: [5; 32], nonce: [6; 24] };
-        let file = seal_manifest_plaintext(&mroot, &VAULT_ID, &mprefix, &[&[0, 0, 0, 1], b"b", &[0, 9]], 4096).unwrap();
-        assert_eq!(open_manifest(&mroot, &VAULT_ID, mid(9), &file).unwrap_err(), EnvelopeError::NonZeroPadding);
-        let file = seal_manifest_plaintext(&mroot, &VAULT_ID, &mprefix, &[&5000u32.to_be_bytes()], 4096).unwrap();
-        assert_eq!(open_manifest(&mroot, &VAULT_ID, mid(9), &file).unwrap_err(), EnvelopeError::BadLength);
+        let mprefix = ManifestPrefix {
+            auth_type: 0,
+            epoch: EPOCH,
+            device_id: DEVICE_ID,
+            gen: 9,
+            file_salt: [5; 32],
+            nonce: [6; 24],
+        };
+        let file = seal_manifest_plaintext(
+            &mroot,
+            &VAULT_ID,
+            &mprefix,
+            &[&[0, 0, 0, 1], b"b", &[0, 9]],
+            4096,
+        )
+        .unwrap();
+        assert_eq!(
+            open_manifest(&mroot, &VAULT_ID, mid(9), &file).unwrap_err(),
+            EnvelopeError::NonZeroPadding
+        );
+        let file =
+            seal_manifest_plaintext(&mroot, &VAULT_ID, &mprefix, &[&5000u32.to_be_bytes()], 4096)
+                .unwrap();
+        assert_eq!(
+            open_manifest(&mroot, &VAULT_ID, mid(9), &file).unwrap_err(),
+            EnvelopeError::BadLength
+        );
     }
 
     #[test]
@@ -998,14 +1256,26 @@ mod tests {
         let file = seal_object(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, b"r").unwrap();
         let prefix = ObjectPrefix::parse(&file[..OBJECT_PREFIX_LEN]).unwrap();
         assert_eq!(prefix.to_bytes()[..], file[..OBJECT_PREFIX_LEN]);
-        assert_eq!(ObjectPrefix::parse(&file[..OBJECT_PREFIX_LEN - 1]).unwrap_err(), EnvelopeError::TooShort);
+        assert_eq!(
+            ObjectPrefix::parse(&file[..OBJECT_PREFIX_LEN - 1]).unwrap_err(),
+            EnvelopeError::TooShort
+        );
 
         let file = seal_manifest(&mroot(EPOCH), &VAULT_ID, mid(4), 0, b"b").unwrap();
         let prefix = ManifestPrefix::parse(&file[..MANIFEST_PREFIX_LEN]).unwrap();
-        assert_eq!((prefix.epoch, prefix.device_id, prefix.gen), (EPOCH, DEVICE_ID, 4));
+        assert_eq!(
+            (prefix.epoch, prefix.device_id, prefix.gen),
+            (EPOCH, DEVICE_ID, 4)
+        );
         assert_eq!(prefix.to_bytes()[..], file[..MANIFEST_PREFIX_LEN]);
-        assert_eq!(ManifestPrefix::parse(&file[..MANIFEST_PREFIX_LEN - 1]).unwrap_err(), EnvelopeError::TooShort);
-        assert_eq!(ManifestPrefix::parse(&[]).unwrap_err(), EnvelopeError::TooShort);
+        assert_eq!(
+            ManifestPrefix::parse(&file[..MANIFEST_PREFIX_LEN - 1]).unwrap_err(),
+            EnvelopeError::TooShort
+        );
+        assert_eq!(
+            ManifestPrefix::parse(&[]).unwrap_err(),
+            EnvelopeError::TooShort
+        );
     }
 
     // The expected values come from an independent Python implementation
@@ -1013,26 +1283,53 @@ mod tests {
 
     #[test]
     fn object_vector() {
-        let file = seal_object_with(&oroot(EPOCH), &VAULT_ID, EPOCH, 1, b"\xa1\x61k\x61v", [0x5A; 32], [0x4E; 24]).unwrap();
+        let file = seal_object_with(
+            &oroot(EPOCH),
+            &VAULT_ID,
+            EPOCH,
+            1,
+            b"\xa1\x61k\x61v",
+            [0x5A; 32],
+            [0x4E; 24],
+        )
+        .unwrap();
         assert_eq!(file.len(), 69 + 1024 + 16);
         assert_eq!(to_hex(&file[..OBJECT_PREFIX_LEN]), PINNED_OBJECT_PREFIX);
         assert_eq!(to_hex(&object_hash(&file)), PINNED_OBJECT_SHA256);
-        assert_eq!(object_path(&object_hash(&file)), format!("objects/{}/{}.bko", &PINNED_OBJECT_SHA256[..2], &PINNED_OBJECT_SHA256[2..]));
+        assert_eq!(
+            object_path(&object_hash(&file)),
+            format!(
+                "objects/{}/{}.bko",
+                &PINNED_OBJECT_SHA256[..2],
+                &PINNED_OBJECT_SHA256[2..]
+            )
+        );
     }
 
     const PINNED_OBJECT_PREFIX: &str = "424b4559314f424a01000000035a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e";
-    const PINNED_OBJECT_SHA256: &str = "7a26578fd3e3f34b78312e2626cd17beee8b230066a813ad1b1f937970f08495";
+    const PINNED_OBJECT_SHA256: &str =
+        "7a26578fd3e3f34b78312e2626cd17beee8b230066a813ad1b1f937970f08495";
 
     #[test]
     fn manifest_vector() {
-        let file = seal_manifest_with(&mroot(EPOCH), &VAULT_ID, mid(1), 0, b"\xa1\x61k\x61v", [0x5B; 32], [0x4F; 24]).unwrap();
+        let file = seal_manifest_with(
+            &mroot(EPOCH),
+            &VAULT_ID,
+            mid(1),
+            0,
+            b"\xa1\x61k\x61v",
+            [0x5B; 32],
+            [0x4F; 24],
+        )
+        .unwrap();
         assert_eq!(file.len(), 93 + 4096 + 16);
         assert_eq!(to_hex(&file[..MANIFEST_PREFIX_LEN]), PINNED_MANIFEST_PREFIX);
         assert_eq!(to_hex(&keys::sha256(&file)), PINNED_MANIFEST_SHA256);
     }
 
     const PINNED_MANIFEST_PREFIX: &str = "424b4559314d414e0000000003d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d100000000000000015b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f";
-    const PINNED_MANIFEST_SHA256: &str = "6d39a2ff96e3120e053084f3e4cfebe61ae156a28ff1d21190ea4fc6dd5c6a34";
+    const PINNED_MANIFEST_SHA256: &str =
+        "6d39a2ff96e3120e053084f3e4cfebe61ae156a28ff1d21190ea4fc6dd5c6a34";
 
     proptest::proptest! {
         #[test]
@@ -1106,9 +1403,18 @@ mod tests {
     #[test]
     fn manifest_names() {
         assert_eq!(manifest_file_name(1, 1), "00000001-0000000000000001.bkm");
-        assert_eq!(parse_manifest_file_name("00000001-0000000000000001.bkm"), Some((1, 1)));
-        assert_eq!(parse_manifest_file_name("ffffffff-ffffffffffffffff.bkm"), Some((u32::MAX, u64::MAX)));
-        assert_eq!(parse_manifest_file_name(&manifest_file_name(0x1a2b, 0x3c4d)), Some((0x1a2b, 0x3c4d)));
+        assert_eq!(
+            parse_manifest_file_name("00000001-0000000000000001.bkm"),
+            Some((1, 1))
+        );
+        assert_eq!(
+            parse_manifest_file_name("ffffffff-ffffffffffffffff.bkm"),
+            Some((u32::MAX, u64::MAX))
+        );
+        assert_eq!(
+            parse_manifest_file_name(&manifest_file_name(0x1a2b, 0x3c4d)),
+            Some((0x1a2b, 0x3c4d))
+        );
         for bad in [
             "00000000-0000000000000001.bkm",
             "00000001-0000000000000000.bkm",

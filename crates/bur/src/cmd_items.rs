@@ -40,7 +40,10 @@ pub struct Current {
 
 impl Current {
     pub fn item(&self) -> &Item {
-        self.record.item.as_ref().expect("live revision has an item")
+        self.record
+            .item
+            .as_ref()
+            .expect("live revision has an item")
     }
 
     pub fn conflict(&self) -> bool {
@@ -51,7 +54,8 @@ impl Current {
     /// resolution when several heads exist.
     pub fn change(&self, item: Option<Item>) -> Result<Change> {
         if self.conflict() {
-            return Change::resolve(self.record.item_id, self.heads.clone(), item).map_err(random_err);
+            return Change::resolve(self.record.item_id, self.heads.clone(), item)
+                .map_err(random_err);
         }
         match item {
             Some(item) => Change::edit(&self.record, item).map_err(random_err),
@@ -90,7 +94,9 @@ fn addr_arg(a: &Parsed, what: &str, cmd: &str) -> Result<Addr> {
 /// `--file NAME=PATH`: read now, before any unlock, at most 1 MiB.
 pub fn read_file_arg(spec: &str) -> Result<(String, Zeroizing<Vec<u8>>)> {
     let (name, path) = spec.split_once('=').ok_or_else(|| {
-        CliError::usage(format!("--file takes NAME=PATH, for example --file key.json=./key.json (got {spec:?})."))
+        CliError::usage(format!(
+            "--file takes NAME=PATH, for example --file key.json=./key.json (got {spec:?})."
+        ))
     })?;
     model::check_field_name(name)?;
     let path = paths::expand_tilde(path)?;
@@ -100,7 +106,10 @@ pub fn read_file_arg(spec: &str) -> Result<(String, Zeroizing<Vec<u8>>)> {
         .metadata()
         .map_err(|e| CliError::fail(format!("Could not read {}: {e}.", path.display())))?;
     if !md.is_file() {
-        return Err(CliError::fail(format!("{} is not a regular file.", path.display())));
+        return Err(CliError::fail(format!(
+            "{} is not a regular file.",
+            path.display()
+        )));
     }
     if md.len() > MAX_VALUE as u64 {
         return Err(CliError::fail(format!(
@@ -113,7 +122,10 @@ pub fn read_file_arg(spec: &str) -> Result<(String, Zeroizing<Vec<u8>>)> {
         .read_to_end(&mut buf)
         .map_err(|e| CliError::fail(format!("Could not read {}: {e}.", path.display())))?;
     if buf.len() > MAX_VALUE {
-        return Err(CliError::fail(format!("{} is larger than 1 MiB.", path.display())));
+        return Err(CliError::fail(format!(
+            "{} is larger than 1 MiB.",
+            path.display()
+        )));
     }
     Ok((name.to_owned(), buf))
 }
@@ -143,7 +155,11 @@ fn check_value(kind: Kind, name: &str, value: &str) -> Result<()> {
 }
 
 fn otp_warning(item: &Item) {
-    if item.fields.iter().any(|f| matches!(f.value, FieldValue::Otp(_))) {
+    if item
+        .fields
+        .iter()
+        .any(|f| matches!(f.value, FieldValue::Otp(_)))
+    {
         eprintln!("Note: this vault now holds both a password and its second factor; for your most important accounts, keep the second factor on another device.");
     }
 }
@@ -204,7 +220,11 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     }
     let (ty, name) = match a.pos.as_slice() {
         [ty, name] => (ty.as_str(), name.as_str()),
-        _ => return Err(CliError::usage("Usage: bur add TYPE NAME. See `bur add --help`.")),
+        _ => {
+            return Err(CliError::usage(
+                "Usage: bur add TYPE NAME. See `bur add --help`.",
+            ))
+        }
     };
     if !model::TYPES.contains(&ty) {
         return Err(CliError::usage(format!(
@@ -213,10 +233,23 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         )));
     }
     let (project, title) = match (model::parse_addr(name)?, a.value("project")) {
-        (Addr::Name { project: Some(_), .. }, Some(_)) => {
-            return Err(CliError::usage("Give the project either as project/title or with -p, not both."))
+        (
+            Addr::Name {
+                project: Some(_), ..
+            },
+            Some(_),
+        ) => {
+            return Err(CliError::usage(
+                "Give the project either as project/title or with -p, not both.",
+            ))
         }
-        (Addr::Name { project: None, title }, Some(p)) => {
+        (
+            Addr::Name {
+                project: None,
+                title,
+            },
+            Some(p),
+        ) => {
             model::check_project("The project name", p)?;
             (Some(p.to_owned()), title)
         }
@@ -241,7 +274,9 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         )));
     }
     if generate && !matches!(ty, "login" | "database") {
-        return Err(CliError::usage("--generate is for login and database items."));
+        return Err(CliError::usage(
+            "--generate is for login and database items.",
+        ));
     }
     if stdin && generate {
         return Err(CliError::usage("Use either --stdin or --generate."));
@@ -292,9 +327,12 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         let field = primary.expect("checked above");
         let kind = model::kind_for(ty, field);
         if value.is_empty() {
-            return Err(CliError::fail("The value on stdin is empty. Nothing was saved."));
+            return Err(CliError::fail(
+                "The value on stdin is empty. Nothing was saved.",
+            ));
         }
-        item.fields.push(model::new_field(field, kind.value(value.to_string()))?);
+        item.fields
+            .push(model::new_field(field, kind.value(value.to_string()))?);
     } else {
         for spec in model::template(ty).iter().filter(|s| s.ask) {
             let value = if generate && Some(spec.name) == primary {
@@ -307,15 +345,23 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
                 continue;
             }
             check_value(spec.kind, spec.name, &value)?;
-            item.fields.push(model::new_field(spec.name, spec.kind.value(value.to_string()))?);
+            item.fields.push(model::new_field(
+                spec.name,
+                spec.kind.value(value.to_string()),
+            )?);
         }
         if ty == "token" && item.fields.is_empty() {
-            return Err(CliError::fail("The token value is empty. Nothing was saved."));
+            return Err(CliError::fail(
+                "The token value is empty. Nothing was saved.",
+            ));
         }
         if ty == "note" {
             let body = p.hidden("body (hidden; use --stdin for several lines): ")?;
             if !body.is_empty() {
-                item.fields.push(model::new_field("body", Kind::Secret.value(body.to_string()))?);
+                item.fields.push(model::new_field(
+                    "body",
+                    Kind::Secret.value(body.to_string()),
+                )?);
             }
         }
     }
@@ -326,7 +372,8 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         let value = file_value(ty, &name, bytes)?;
         item.fields.push(model::new_field(&name, value)?);
     }
-    item.validate().map_err(|e| CliError::fail(format!("The item cannot be stored: {e}.")))?;
+    item.validate()
+        .map_err(|e| CliError::fail(format!("The item cannot be stored: {e}.")))?;
     let change = Change::create(item.clone()).map_err(random_err)?;
     commit(&mut v, &change)?;
     otp_warning(&item);
@@ -363,7 +410,10 @@ fn fill_env<D: DeviceSealer>(
             return Err(CliError::usage(format!("{src} is not an env item.")));
         }
         for field in &source.fields {
-            let typed = p.hidden(&format!("{} (Enter keeps the value from {src}): ", field.name))?;
+            let typed = p.hidden(&format!(
+                "{} (Enter keeps the value from {src}): ",
+                field.name
+            ))?;
             let value = if typed.is_empty() {
                 field.value.clone()
             } else {
@@ -423,14 +473,14 @@ fn released(value: &FieldValue) -> Result<(Zeroizing<Vec<u8>>, Option<u64>)> {
             (Zeroizing::new(code.as_bytes().to_vec()), Some(left))
         }
         FieldValue::File(b) => (Zeroizing::new(b.clone()), None),
-        other => match other.as_text() {
-            Some(s) => (Zeroizing::new(s.as_bytes().to_vec()), None),
-            None => {
-                return Err(CliError::fail(
+        other => {
+            match other.as_text() {
+                Some(s) => (Zeroizing::new(s.as_bytes().to_vec()), None),
+                None => return Err(CliError::fail(
                     "This field was written by a newer version of burrowkey and cannot be shown.",
-                ))
+                )),
             }
-        },
+        }
     })
 }
 
@@ -449,7 +499,9 @@ pub fn get<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         return Err(CliError::usage("Use either -c or --reveal."));
     }
     if copy && fields.len() != 1 {
-        return Err(CliError::usage("-c copies one field: `bur get NAME FIELD -c`."));
+        return Err(CliError::usage(
+            "-c copies one field: `bur get NAME FIELD -c`.",
+        ));
     }
     if !to_tty && !copy && fields.len() > 1 {
         return Err(CliError::usage(
@@ -476,18 +528,30 @@ pub fn get<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         if !item.tags.is_empty() {
             out.push_str(&format!("tags: {}\n", item.tags.join(", ")));
         }
-        let width = item.fields.iter().map(|f| f.name.chars().count()).max().unwrap_or(0);
+        let width = item
+            .fields
+            .iter()
+            .map(|f| f.name.chars().count())
+            .max()
+            .unwrap_or(0);
         let mut out = Zeroizing::new(out);
         for f in &item.fields {
             let shown_value = if Kind::is_masked(&f.value) && !reveal {
                 match &f.value {
-                    FieldValue::File(b) => format!("{MASK}  (file, {})", model::human_size(b.len())),
+                    FieldValue::File(b) => {
+                        format!("{MASK}  (file, {})", model::human_size(b.len()))
+                    }
                     _ => MASK.to_owned(),
                 }
             } else {
                 display_value(&f.value)?
             };
-            out.push_str(&format!("{:width$}  {}\n", f.name, shown_value, width = width));
+            out.push_str(&format!(
+                "{:width$}  {}\n",
+                f.name,
+                shown_value,
+                width = width
+            ));
             let mut s = shown_value;
             zeroize::Zeroize::zeroize(&mut s);
         }
@@ -508,7 +572,11 @@ pub fn get<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
                 let names: Vec<&str> = item.fields.iter().map(|f| f.name.as_str()).collect();
                 return Err(CliError::fail(format!(
                     "{shown} has no field {name:?}. Its fields: {}.",
-                    if names.is_empty() { "none".into() } else { names.join(", ") }
+                    if names.is_empty() {
+                        "none".into()
+                    } else {
+                        names.join(", ")
+                    }
                 )));
             }
         }
@@ -587,7 +655,11 @@ Options:
       --deleted       List deleted items instead (restore with `bur history`)
 ";
 
-const LS_FLAGS: &[Flag] = &[opt("project", Some('p')), opt("type", None), flag("deleted", None)];
+const LS_FLAGS: &[Flag] = &[
+    opt("project", Some('p')),
+    opt("type", None),
+    flag("deleted", None),
+];
 
 pub fn ls<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     let a = args::parse(argv, LS_FLAGS, "ls", false)?;
@@ -603,7 +675,10 @@ pub fn ls<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     let ty = a.value("type");
     if let Some(t) = ty {
         if !model::TYPES.contains(&t) {
-            return Err(CliError::usage(format!("Unknown type {t:?}. Types: {}.", model::TYPES.join(", "))));
+            return Err(CliError::usage(format!(
+                "Unknown type {t:?}. Types: {}.",
+                model::TYPES.join(", ")
+            )));
         }
     }
     let deleted = a.has("deleted");
@@ -625,7 +700,9 @@ pub fn ls<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
         }
         if let Some(t) = &text {
             let hit = o.title.to_lowercase().contains(t)
-                || o.project.as_ref().is_some_and(|p| p.to_lowercase().contains(t))
+                || o.project
+                    .as_ref()
+                    .is_some_and(|p| p.to_lowercase().contains(t))
                 || o.tags.iter().any(|g| g.to_lowercase().contains(t))
                 || o.url_host.as_ref().is_some_and(|h| h.contains(t));
             if !hit {
@@ -641,7 +718,13 @@ pub fn ls<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
             hint.push(h.clone());
         }
         if !o.tags.is_empty() {
-            hint.push(o.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "));
+            hint.push(
+                o.tags
+                    .iter()
+                    .map(|t| format!("#{t}"))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
         }
         if e.has_conflict() && !deleted {
             hint.push(format!("{} versions", e.heads.len()));
@@ -715,14 +798,18 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
     }
     let addr = addr_arg(&a, "item", "edit")?;
     if a.pos.len() > 1 {
-        return Err(CliError::usage("`bur edit` takes one item name; fields go with --set and --unset."));
+        return Err(CliError::usage(
+            "`bur edit` takes one item name; fields go with --set and --unset.",
+        ));
     }
     let sets = a.values("set");
     let unsets = a.values("unset");
     let stdin = a.has("stdin");
     let generate = a.has("generate");
     if (stdin || generate) && sets.len() != 1 {
-        return Err(CliError::usage("--stdin and --generate go with exactly one --set FIELD."));
+        return Err(CliError::usage(
+            "--stdin and --generate go with exactly one --set FIELD.",
+        ));
     }
     if stdin && generate {
         return Err(CliError::usage("Use either --stdin or --generate."));
@@ -739,7 +826,11 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
     for t in tags.iter().chain(untags.iter()) {
         model::check_tag(t)?;
     }
-    let interactive = sets.is_empty() && unsets.is_empty() && files.is_empty() && tags.is_empty() && untags.is_empty();
+    let interactive = sets.is_empty()
+        && unsets.is_empty()
+        && files.is_empty()
+        && tags.is_empty()
+        && untags.is_empty();
     let stdin_value = if stdin { Some(stdin_text()?) } else { None };
 
     let ctx: Ctx<D> = session::load(sealer)?;
@@ -755,12 +846,16 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
     let is_env = ty == "env";
 
     if interactive {
-        p.show(&format!("Editing {shown}. Enter keeps the current value.\n"))?;
+        p.show(&format!(
+            "Editing {shown}. Enter keeps the current value.\n"
+        ))?;
         for i in 0..item.fields.len() {
             let name = item.fields[i].name.clone();
             let kind = match Kind::of(&item.fields[i].value) {
                 Some(Kind::File) => {
-                    p.show(&format!("{name}: file, kept (replace it with --file {name}=PATH)\n"))?;
+                    p.show(&format!(
+                        "{name}: file, kept (replace it with --file {name}=PATH)\n"
+                    ))?;
                     continue;
                 }
                 Some(k) => k,
@@ -825,9 +920,16 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
         eprintln!("No changes.");
         return Ok(0);
     }
-    item.validate().map_err(|e| CliError::fail(format!("The item cannot be stored: {e}.")))?;
-    let added_otp = item.fields.iter().any(|f| matches!(f.value, FieldValue::Otp(_)))
-        && !before.fields.iter().any(|f| matches!(f.value, FieldValue::Otp(_)));
+    item.validate()
+        .map_err(|e| CliError::fail(format!("The item cannot be stored: {e}.")))?;
+    let added_otp = item
+        .fields
+        .iter()
+        .any(|f| matches!(f.value, FieldValue::Otp(_)))
+        && !before
+            .fields
+            .iter()
+            .any(|f| matches!(f.value, FieldValue::Otp(_)));
     let change = cur.change(Some(item.clone()))?;
     commit(&mut v, &change)?;
     if added_otp {
@@ -867,7 +969,9 @@ pub fn rm<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     let shown = model::address_of(&entry.overview);
     if !a.has("yes") {
         if !term::interactive_available() {
-            return Err(CliError::usage("Add --yes to delete without a terminal to confirm on."));
+            return Err(CliError::usage(
+                "Add --yes to delete without a terminal to confirm on.",
+            ));
         }
         if !p.confirm(&format!("Delete {shown} ({})?", entry.overview.item_type))? {
             return Err(CliError::cancelled());
@@ -903,8 +1007,15 @@ pub fn history<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<
     let addr = addr_arg(&a, "item", "history")?;
     let restore = a.has("restore");
     let wanted: Option<usize> = match a.pos.get(1) {
-        Some(n) if restore => Some(n.parse().map_err(|_| CliError::usage(format!("{n:?} is not a revision number.")))?),
-        Some(_) => return Err(CliError::usage("A revision number goes with --restore: `bur history NAME --restore N`.")),
+        Some(n) if restore => Some(
+            n.parse()
+                .map_err(|_| CliError::usage(format!("{n:?} is not a revision number.")))?,
+        ),
+        Some(_) => {
+            return Err(CliError::usage(
+                "A revision number goes with --restore: `bur history NAME --restore N`.",
+            ))
+        }
         None => None,
     };
     let ctx: Ctx<D> = session::load(sealer)?;
@@ -941,7 +1052,11 @@ pub fn history<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<
                 }
             };
             let current = if i >= first_head { "  (current)" } else { "" };
-            out.push_str(&format!("{:>3}  {}  {what}{current}\n", i + 1, time::format_local(r.written_at)));
+            out.push_str(&format!(
+                "{:>3}  {}  {what}{current}\n",
+                i + 1,
+                time::format_local(r.written_at)
+            ));
         }
         write_stdout(out.as_bytes());
         return Ok(0);
@@ -950,19 +1065,24 @@ pub fn history<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<
     session::require_writable(&v)?;
     let index = match wanted {
         Some(n) if n >= 1 && n <= revs.len() => n - 1,
-        Some(n) => return Err(CliError::usage(format!("{shown} has revisions 1 to {}; there is no {n}.", revs.len()))),
+        Some(n) => {
+            return Err(CliError::usage(format!(
+                "{shown} has revisions 1 to {}; there is no {n}.",
+                revs.len()
+            )))
+        }
         None => revs
             .iter()
             .rposition(|r| r.item.is_some())
             .ok_or_else(|| CliError::fail("No revision of this item has contents to restore."))?,
     };
-    let item = revs[index]
-        .item
-        .clone()
-        .ok_or_else(|| CliError::fail(format!("Revision {} is the deletion itself; choose an earlier one.", index + 1)))?;
-    if model::name_taken(v.entries(), item.project.as_deref(), &item.title)
-        && entry.is_deleted()
-    {
+    let item = revs[index].item.clone().ok_or_else(|| {
+        CliError::fail(format!(
+            "Revision {} is the deletion itself; choose an earlier one.",
+            index + 1
+        ))
+    })?;
+    if model::name_taken(v.entries(), item.project.as_deref(), &item.title) && entry.is_deleted() {
         return Err(CliError::fail(format!(
             "Another item is now named {shown}; rename or delete it first."
         )));
@@ -976,6 +1096,9 @@ pub fn history<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<
         Change::edit(head, item).map_err(random_err)?
     };
     commit(&mut v, &change)?;
-    eprintln!("Restored revision {} of {shown} as its current version.", index + 1);
+    eprintln!(
+        "Restored revision {} of {shown} as its current version.",
+        index + 1
+    );
     Ok(0)
 }

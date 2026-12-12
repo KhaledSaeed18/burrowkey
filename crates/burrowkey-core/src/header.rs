@@ -156,7 +156,9 @@ impl fmt::Display for HeaderError {
             HeaderError::ZeroEpoch => f.write_str("header epoch is 0"),
             HeaderError::BadSlotCount => f.write_str("header does not have exactly two slots"),
             HeaderError::BadSlotTypes => f.write_str("header slots are not of the expected types"),
-            HeaderError::RecoverySlotNotZero => f.write_str("recovery slot has key-derivation fields set"),
+            HeaderError::RecoverySlotNotZero => {
+                f.write_str("recovery slot has key-derivation fields set")
+            }
             HeaderError::Policy(e) => write!(f, "header key-derivation settings refused: {e}"),
         }
     }
@@ -300,7 +302,14 @@ impl fmt::Debug for Header {
 
 /// `AAD of enc_sk = info("burrowkey1/sk", format_version, vault_id, epoch)`.
 fn sk_aad(vault_id: &[u8; ID_LEN], epoch: u32) -> Vec<u8> {
-    info(labels::SK_AAD, &[Field::U16(FORMAT_VERSION), Field::Id(vault_id), Field::U32(epoch)])
+    info(
+        labels::SK_AAD,
+        &[
+            Field::U16(FORMAT_VERSION),
+            Field::Id(vault_id),
+            Field::U32(epoch),
+        ],
+    )
 }
 
 /// `AAD of wrapped_vk = info("burrowkey1/wrap", format_version, vault_id, epoch, slot_id, slot_type)`.
@@ -320,7 +329,14 @@ fn wrap_aad(vault_id: &[u8; ID_LEN], epoch: u32, slot_id: &[u8; ID_LEN], slot_ty
 /// `slot_mac` input prefix: `info("burrowkey1/slot", format_version, vault_id, epoch)`;
 /// the slot's own bytes before `slot_mac` follow it.
 fn slot_mac_prefix(vault_id: &[u8; ID_LEN], epoch: u32) -> Vec<u8> {
-    info(labels::SLOT_MAC_INPUT, &[Field::U16(FORMAT_VERSION), Field::Id(vault_id), Field::U32(epoch)])
+    info(
+        labels::SLOT_MAC_INPUT,
+        &[
+            Field::U16(FORMAT_VERSION),
+            Field::Id(vault_id),
+            Field::U32(epoch),
+        ],
+    )
 }
 
 impl Header {
@@ -356,8 +372,13 @@ impl Header {
         {
             return Err(HeaderError::RecoverySlotNotZero);
         }
-        policy.check(kdf_params_at(bytes, PASSWORD_SLOT)).map_err(HeaderError::Policy)?;
-        Ok(Header { bytes: *bytes, policy: *policy })
+        policy
+            .check(kdf_params_at(bytes, PASSWORD_SLOT))
+            .map_err(HeaderError::Policy)?;
+        Ok(Header {
+            bytes: *bytes,
+            policy: *policy,
+        })
     }
 
     /// Build a header from fresh values, with fresh slot IDs, salt and
@@ -367,14 +388,22 @@ impl Header {
         Self::build_with(new, policy, &HeaderRandomness::generate()?)
     }
 
-    fn build_with(new: &NewHeader<'_>, policy: &Policy, random: &HeaderRandomness) -> Result<Header, BuildError> {
+    fn build_with(
+        new: &NewHeader<'_>,
+        policy: &Policy,
+        random: &HeaderRandomness,
+    ) -> Result<Header, BuildError> {
         check_build_args(new, policy)?;
         let vault_id = &new.vault_id;
         let epoch = new.epoch;
         let mut bytes: Bytes = [0u8; HEADER_LEN];
 
         write(&mut bytes, OFF_MAGIC, &MAGIC);
-        write(&mut bytes, OFF_FORMAT_VERSION, &FORMAT_VERSION.to_be_bytes());
+        write(
+            &mut bytes,
+            OFF_FORMAT_VERSION,
+            &FORMAT_VERSION.to_be_bytes(),
+        );
         write(&mut bytes, OFF_VAULT_ID, vault_id);
         write(&mut bytes, OFF_EPOCH, &epoch.to_be_bytes());
         write(&mut bytes, OFF_SK_NONCE, &random.sk_nonce);
@@ -382,18 +411,36 @@ impl Header {
         // enc_sk = XChaCha20-Poly1305(sk_wrap_key, sk_nonce, S, AAD = sk_aad)
         let sk_wrap = keys::sk_wrap_key(new.vault_key, vault_id, epoch);
         let mut enc_sk = Zeroizing::new(*new.secret_key.as_bytes());
-        let tag = aead_seal(&sk_wrap, &random.sk_nonce, &sk_aad(vault_id, epoch), &mut enc_sk[..]);
+        let tag = aead_seal(
+            &sk_wrap,
+            &random.sk_nonce,
+            &sk_aad(vault_id, epoch),
+            &mut enc_sk[..],
+        );
         write(&mut bytes, OFF_ENC_SK, &enc_sk[..]);
         write(&mut bytes, OFF_ENC_SK + KEY_LEN, &tag);
         bytes[OFF_SLOT_COUNT] = SLOT_COUNT;
 
         // Type-1 slot: a = Argon2id(pw, salt, m, t, p); slot_root from a || S.
         let params = new.kdf_params;
-        let a = keys::argon2id(new.password, &random.salt, params, policy).map_err(BuildError::Kdf)?;
+        let a =
+            keys::argon2id(new.password, &random.salt, params, policy).map_err(BuildError::Kdf)?;
         let root = keys::slot_root_password(&a, new.secret_key);
-        write(&mut bytes, PASSWORD_SLOT + SLOT_OFF_KDF_M, &params.m_kib.to_be_bytes());
-        write(&mut bytes, PASSWORD_SLOT + SLOT_OFF_KDF_T, &params.t.to_be_bytes());
-        write(&mut bytes, PASSWORD_SLOT + SLOT_OFF_KDF_P, &params.p.to_be_bytes());
+        write(
+            &mut bytes,
+            PASSWORD_SLOT + SLOT_OFF_KDF_M,
+            &params.m_kib.to_be_bytes(),
+        );
+        write(
+            &mut bytes,
+            PASSWORD_SLOT + SLOT_OFF_KDF_T,
+            &params.t.to_be_bytes(),
+        );
+        write(
+            &mut bytes,
+            PASSWORD_SLOT + SLOT_OFF_KDF_P,
+            &params.p.to_be_bytes(),
+        );
         write(&mut bytes, PASSWORD_SLOT + SLOT_OFF_SALT, &random.salt);
         write_slot(
             &mut bytes,
@@ -426,7 +473,10 @@ impl Header {
         // were written above, and `check_build_args` checked the epoch and
         // the policy. Tests run with debug assertions and check it again.
         debug_assert_eq!(Header::parse(&bytes, policy).err(), None);
-        Ok(Header { bytes, policy: *policy })
+        Ok(Header {
+            bytes,
+            policy: *policy,
+        })
     }
 
     /// The raw 465 bytes, to write to disk.
@@ -469,7 +519,9 @@ impl Header {
     /// copy: same epoch and same hash prefix (FORMAT §3, §5.2 step 1).
     pub fn matches_file_name(&self, name: &str) -> bool {
         match parse_header_file_name(name) {
-            Some(parsed) => parsed.epoch == self.epoch() && parsed.hash_prefix[..] == self.sha256()[..8],
+            Some(parsed) => {
+                parsed.epoch == self.epoch() && parsed.hash_prefix[..] == self.sha256()[..8]
+            }
             None => false,
         }
     }
@@ -477,12 +529,19 @@ impl Header {
     /// Unlock with the master password and the Secret Key sealed for this
     /// epoch. Runs Argon2 with the header's parameters under the policy the
     /// header was parsed with.
-    pub fn unlock_with_password(&self, password: &Password, secret_key: &SecretKey) -> Result<Unlocked, UnlockError> {
+    pub fn unlock_with_password(
+        &self,
+        password: &Password,
+        secret_key: &SecretKey,
+    ) -> Result<Unlocked, UnlockError> {
         let salt: [u8; SALT_LEN] = read(&self.bytes, PASSWORD_SLOT + SLOT_OFF_SALT);
-        let a = keys::argon2id(password, &salt, self.kdf_params(), &self.policy).map_err(|e| match e {
-            KdfError::OutOfMemory => UnlockError::OutOfMemory,
-            KdfError::Policy(_) | KdfError::Failed => UNIFORM,
-        })?;
+        let a =
+            keys::argon2id(password, &salt, self.kdf_params(), &self.policy).map_err(
+                |e| match e {
+                    KdfError::OutOfMemory => UnlockError::OutOfMemory,
+                    KdfError::Policy(_) | KdfError::Failed => UNIFORM,
+                },
+            )?;
         let root = keys::slot_root_password(&a, secret_key);
         // Steps 3 to 6.
         let unlocked = self.open_slot(PASSWORD_SLOT, SLOT_TYPE_PASSWORD, &root)?;
@@ -495,7 +554,10 @@ impl Header {
 
     /// Unlock with the recovery code. The `S` decrypted from the header is
     /// authoritative (FORMAT §5.2 step 6).
-    pub fn unlock_with_recovery_code(&self, recovery_code: &RecoveryCode) -> Result<Unlocked, UnlockError> {
+    pub fn unlock_with_recovery_code(
+        &self,
+        recovery_code: &RecoveryCode,
+    ) -> Result<Unlocked, UnlockError> {
         let root = keys::slot_root_recovery(recovery_code);
         self.open_slot(RECOVERY_SLOT, SLOT_TYPE_RECOVERY, &root)
     }
@@ -507,7 +569,12 @@ impl Header {
     }
 
     /// Steps 3 and 4 for one slot, then 5 and 6.
-    fn open_slot(&self, slot: usize, slot_type: u8, root: &SlotRoot) -> Result<Unlocked, UnlockError> {
+    fn open_slot(
+        &self,
+        slot: usize,
+        slot_type: u8,
+        root: &SlotRoot,
+    ) -> Result<Unlocked, UnlockError> {
         let vault_id = self.vault_id();
         let epoch = self.epoch();
         let slot_id: [u8; ID_LEN] = read(&self.bytes, slot + SLOT_OFF_ID);
@@ -516,7 +583,11 @@ impl Header {
         let slot_mac_key = keys::slot_mac_key(root, &vault_id, &slot_id);
         let slot_mac: [u8; MAC_LEN] = read(&self.bytes, slot + SLOT_OFF_MAC);
         let slot_body = &self.bytes[slot..slot + SLOT_OFF_MAC];
-        if !mac_verify(&slot_mac_key, &[&slot_mac_prefix(&vault_id, epoch), slot_body], &slot_mac) {
+        if !mac_verify(
+            &slot_mac_key,
+            &[&slot_mac_prefix(&vault_id, epoch), slot_body],
+            &slot_mac,
+        ) {
             return Err(UNIFORM);
         }
 
@@ -525,8 +596,14 @@ impl Header {
         let nonce: [u8; NONCE_LEN] = read(&self.bytes, slot + SLOT_OFF_WRAP_NONCE);
         let tag: [u8; TAG_LEN] = read(&self.bytes, slot + SLOT_OFF_WRAPPED_VK + KEY_LEN);
         let mut vk = Zeroizing::new(read::<KEY_LEN>(&self.bytes, slot + SLOT_OFF_WRAPPED_VK));
-        aead_open(&kek, &nonce, &wrap_aad(&vault_id, epoch, &slot_id, slot_type), &mut vk[..], &tag)
-            .map_err(|_| UNIFORM)?;
+        aead_open(
+            &kek,
+            &nonce,
+            &wrap_aad(&vault_id, epoch, &slot_id, slot_type),
+            &mut vk[..],
+            &tag,
+        )
+        .map_err(|_| UNIFORM)?;
 
         self.check_and_decrypt(VaultKey::from_bytes(&vk))
     }
@@ -538,7 +615,11 @@ impl Header {
 
         let header_mac_key = keys::header_mac_key(&vault_key, &vault_id, epoch);
         let header_mac: [u8; MAC_LEN] = read(&self.bytes, OFF_HEADER_MAC);
-        if !mac_verify(&header_mac_key, &[&self.bytes[..OFF_HEADER_MAC]], &header_mac) {
+        if !mac_verify(
+            &header_mac_key,
+            &[&self.bytes[..OFF_HEADER_MAC]],
+            &header_mac,
+        ) {
             return Err(UNIFORM);
         }
 
@@ -546,9 +627,19 @@ impl Header {
         let nonce: [u8; NONCE_LEN] = read(&self.bytes, OFF_SK_NONCE);
         let tag: [u8; TAG_LEN] = read(&self.bytes, OFF_ENC_SK + KEY_LEN);
         let mut sk = Zeroizing::new(read::<KEY_LEN>(&self.bytes, OFF_ENC_SK));
-        aead_open(&sk_wrap, &nonce, &sk_aad(&vault_id, epoch), &mut sk[..], &tag).map_err(|_| UNIFORM)?;
+        aead_open(
+            &sk_wrap,
+            &nonce,
+            &sk_aad(&vault_id, epoch),
+            &mut sk[..],
+            &tag,
+        )
+        .map_err(|_| UNIFORM)?;
 
-        Ok(Unlocked { vault_key, secret_key: SecretKey::from_bytes(&sk) })
+        Ok(Unlocked {
+            vault_key,
+            secret_key: SecretKey::from_bytes(&sk),
+        })
     }
 }
 
@@ -587,13 +678,24 @@ fn write_slot(
     // wrapped_vk = XChaCha20-Poly1305(kek, wrap_nonce, VK, AAD = wrap_aad)
     let kek = keys::kek(root, &vault_id, slot_id);
     let mut wrapped = Zeroizing::new(*vault_key.as_bytes());
-    let tag = aead_seal(&kek, wrap_nonce, &wrap_aad(&vault_id, epoch, slot_id, slot_type), &mut wrapped[..]);
+    let tag = aead_seal(
+        &kek,
+        wrap_nonce,
+        &wrap_aad(&vault_id, epoch, slot_id, slot_type),
+        &mut wrapped[..],
+    );
     write(bytes, slot + SLOT_OFF_WRAPPED_VK, &wrapped[..]);
     write(bytes, slot + SLOT_OFF_WRAPPED_VK + KEY_LEN, &tag);
 
     // slot_mac = HMAC(slot_mac_key, info("burrowkey1/slot", ...) ‖ preceding bytes of the slot)
     let slot_mac_key = keys::slot_mac_key(root, &vault_id, slot_id);
-    let slot_mac = mac(&slot_mac_key, &[&slot_mac_prefix(&vault_id, epoch), &bytes[slot..slot + SLOT_OFF_MAC]]);
+    let slot_mac = mac(
+        &slot_mac_key,
+        &[
+            &slot_mac_prefix(&vault_id, epoch),
+            &bytes[slot..slot + SLOT_OFF_MAC],
+        ],
+    );
     write(bytes, slot + SLOT_OFF_MAC, &slot_mac);
 }
 
@@ -621,14 +723,21 @@ pub fn parse_header_file_name(name: &str) -> Option<HeaderFileName> {
     }
     let hash_prefix: [u8; 8] = parse_hex(stem.get(9..)?)?;
     let epoch = u32::from_be_bytes(epoch);
-    (epoch != 0).then_some(HeaderFileName { epoch, hash_prefix, second_copy })
+    (epoch != 0).then_some(HeaderFileName {
+        epoch,
+        hash_prefix,
+        second_copy,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const VAULT_ID: [u8; 16] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10];
+    const VAULT_ID: [u8; 16] = [
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32,
+        0x10,
+    ];
     const VK: [u8; 32] = [0x11; 32];
     const SK: [u8; 32] = [0x22; 32];
     const R: [u8; 32] = [0x33; 32];
@@ -689,7 +798,9 @@ mod tests {
         let results = [
             header.unlock_with_password(&f.pw, &f.sk).err(),
             header.unlock_with_recovery_code(&f.r).err(),
-            header.unlock_with_vault_key(VaultKey::from_bytes(&VK)).err(),
+            header
+                .unlock_with_vault_key(VaultKey::from_bytes(&VK))
+                .err(),
         ];
         results.iter().all(|r| *r == Some(UNIFORM))
     }
@@ -714,7 +825,9 @@ mod tests {
         let by_recovery = parsed.unlock_with_recovery_code(&f.r).unwrap();
         assert_eq!(by_recovery.vault_key, f.vk);
         assert_eq!(by_recovery.secret_key, f.sk);
-        let by_touch_id = parsed.unlock_with_vault_key(VaultKey::from_bytes(&VK)).unwrap();
+        let by_touch_id = parsed
+            .unlock_with_vault_key(VaultKey::from_bytes(&VK))
+            .unwrap();
         assert_eq!(by_touch_id.secret_key, f.sk);
     }
 
@@ -732,7 +845,11 @@ mod tests {
         };
         let a = Header::build(&new, &POLICY).unwrap();
         let b = Header::build(&new, &POLICY).unwrap();
-        assert_ne!(a.as_bytes(), b.as_bytes(), "slot IDs, salt and nonces are fresh");
+        assert_ne!(
+            a.as_bytes(),
+            b.as_bytes(),
+            "slot IDs, salt and nonces are fresh"
+        );
         assert!(a.unlock_with_password(&f.pw, &f.sk).is_ok());
         assert!(b.unlock_with_recovery_code(&f.r).is_ok());
     }
@@ -749,11 +866,24 @@ mod tests {
             recovery_code: &f.r,
             kdf_params: TEST_PARAMS,
         };
-        assert_eq!(Header::build(&new, &POLICY).unwrap_err(), BuildError::ZeroEpoch);
+        assert_eq!(
+            Header::build(&new, &POLICY).unwrap_err(),
+            BuildError::ZeroEpoch
+        );
         new.epoch = 1;
-        assert_eq!(Header::build(&new, &Policy::V1).unwrap_err(), BuildError::Policy(PolicyError::MemoryTooLow));
-        new.kdf_params = KdfParams { m_kib: 8, t: 4, p: 1 };
-        assert_eq!(Header::build(&new, &POLICY).unwrap_err(), BuildError::Policy(PolicyError::PassesTooHigh));
+        assert_eq!(
+            Header::build(&new, &Policy::V1).unwrap_err(),
+            BuildError::Policy(PolicyError::MemoryTooLow)
+        );
+        new.kdf_params = KdfParams {
+            m_kib: 8,
+            t: 4,
+            p: 1,
+        };
+        assert_eq!(
+            Header::build(&new, &POLICY).unwrap_err(),
+            BuildError::Policy(PolicyError::PassesTooHigh)
+        );
     }
 
     #[test]
@@ -778,7 +908,10 @@ mod tests {
         let f = fixture();
         let header = sample(&f);
         let original = header.as_bytes();
-        for (offset, len) in [(SLOT_OFF_WRAPPED_VK, ENC_LEN), (SLOT_OFF_WRAP_NONCE, NONCE_LEN + ENC_LEN)] {
+        for (offset, len) in [
+            (SLOT_OFF_WRAPPED_VK, ENC_LEN),
+            (SLOT_OFF_WRAP_NONCE, NONCE_LEN + ENC_LEN),
+        ] {
             let mut bytes = *original;
             let one: Vec<u8> = original[PASSWORD_SLOT + offset..][..len].to_vec();
             let two: Vec<u8> = original[RECOVERY_SLOT + offset..][..len].to_vec();
@@ -791,13 +924,25 @@ mod tests {
     #[test]
     fn weaker_parameters_with_everything_else_copied_fail() {
         let f = fixture();
-        let strong = build(&f, VAULT_ID, 1, KdfParams { m_kib: 64, t: 3, p: 1 });
+        let strong = build(
+            &f,
+            VAULT_ID,
+            1,
+            KdfParams {
+                m_kib: 64,
+                t: 3,
+                p: 1,
+            },
+        );
         assert!(strong.unlock_with_password(&f.pw, &f.sk).is_ok());
         for (offset, value) in [(SLOT_OFF_KDF_M, 8), (SLOT_OFF_KDF_T, 1)] {
             let mut bytes = *strong.as_bytes();
             set_u32(&mut bytes, PASSWORD_SLOT + offset, value);
             let weak = Header::parse(&bytes, &POLICY).expect("still within the test policy");
-            assert_eq!(weak.unlock_with_password(&f.pw, &f.sk).unwrap_err(), UNIFORM);
+            assert_eq!(
+                weak.unlock_with_password(&f.pw, &f.sk).unwrap_err(),
+                UNIFORM
+            );
             assert!(nothing_unlocks(&f, &bytes));
 
             // Step 3 is where it stops: the slot MAC under the key derived
@@ -809,7 +954,11 @@ mod tests {
             let slot_mac_key = keys::slot_mac_key(&root, &VAULT_ID, &slot_id);
             let slot_mac: [u8; MAC_LEN] = read(&bytes, PASSWORD_SLOT + SLOT_OFF_MAC);
             let body = &bytes[PASSWORD_SLOT..PASSWORD_SLOT + SLOT_OFF_MAC];
-            assert!(!mac_verify(&slot_mac_key, &[&slot_mac_prefix(&VAULT_ID, 1), body], &slot_mac));
+            assert!(!mac_verify(
+                &slot_mac_key,
+                &[&slot_mac_prefix(&VAULT_ID, 1), body],
+                &slot_mac
+            ));
         }
     }
 
@@ -843,13 +992,34 @@ mod tests {
         let f = fixture();
         let header = sample(&f);
         let wrong_s = SecretKey::from_bytes(&[0x23; 32]);
-        assert_eq!(header.unlock_with_password(&f.pw, &wrong_s).unwrap_err(), UNIFORM);
+        assert_eq!(
+            header.unlock_with_password(&f.pw, &wrong_s).unwrap_err(),
+            UNIFORM
+        );
         let wrong_pw = Password::normalize("correct horse battery stapler").unwrap();
-        assert_eq!(header.unlock_with_password(&wrong_pw, &f.sk).unwrap_err(), UNIFORM);
-        assert_eq!(header.unlock_with_recovery_code(&RecoveryCode::from_bytes(&[0x34; 32])).unwrap_err(), UNIFORM);
-        assert_eq!(header.unlock_with_vault_key(VaultKey::from_bytes(&[0x12; 32])).unwrap_err(), UNIFORM);
+        assert_eq!(
+            header.unlock_with_password(&wrong_pw, &f.sk).unwrap_err(),
+            UNIFORM
+        );
+        assert_eq!(
+            header
+                .unlock_with_recovery_code(&RecoveryCode::from_bytes(&[0x34; 32]))
+                .unwrap_err(),
+            UNIFORM
+        );
+        assert_eq!(
+            header
+                .unlock_with_vault_key(VaultKey::from_bytes(&[0x12; 32]))
+                .unwrap_err(),
+            UNIFORM
+        );
         // The Secret Key cannot stand in for the recovery code or the reverse.
-        assert_eq!(header.unlock_with_recovery_code(&RecoveryCode::from_bytes(&SK)).unwrap_err(), UNIFORM);
+        assert_eq!(
+            header
+                .unlock_with_recovery_code(&RecoveryCode::from_bytes(&SK))
+                .unwrap_err(),
+            UNIFORM
+        );
         assert_eq!(UNIFORM.to_string(), "wrong password or damaged vault");
     }
 
@@ -865,12 +1035,21 @@ mod tests {
         let tag = aead_seal(&sk_wrap, &[0xA1; 24], &sk_aad(&VAULT_ID, 1), &mut enc);
         write(&mut bytes, OFF_ENC_SK, &enc);
         write(&mut bytes, OFF_ENC_SK + KEY_LEN, &tag);
-        let header_mac = mac(&keys::header_mac_key(&f.vk, &VAULT_ID, 1), &[&bytes[..OFF_HEADER_MAC]]);
+        let header_mac = mac(
+            &keys::header_mac_key(&f.vk, &VAULT_ID, 1),
+            &[&bytes[..OFF_HEADER_MAC]],
+        );
         write(&mut bytes, OFF_HEADER_MAC, &header_mac);
         let header = Header::parse(&bytes, &POLICY).unwrap();
-        assert_eq!(header.unlock_with_password(&f.pw, &f.sk).unwrap_err(), UNIFORM);
+        assert_eq!(
+            header.unlock_with_password(&f.pw, &f.sk).unwrap_err(),
+            UNIFORM
+        );
         // The recovery path takes the header's S as authoritative.
-        assert_eq!(header.unlock_with_recovery_code(&f.r).unwrap().secret_key, other_sk);
+        assert_eq!(
+            header.unlock_with_recovery_code(&f.r).unwrap().secret_key,
+            other_sk
+        );
     }
 
     #[test]
@@ -879,7 +1058,10 @@ mod tests {
         let target = sample(&f);
         let mut other_vault_id = VAULT_ID;
         other_vault_id[15] ^= 1;
-        for donor in [build(&f, other_vault_id, 1, TEST_PARAMS), build(&f, VAULT_ID, 2, TEST_PARAMS)] {
+        for donor in [
+            build(&f, other_vault_id, 1, TEST_PARAMS),
+            build(&f, VAULT_ID, 2, TEST_PARAMS),
+        ] {
             for slot in [PASSWORD_SLOT, RECOVERY_SLOT] {
                 let mut bytes = *target.as_bytes();
                 write(&mut bytes, slot, &donor.as_bytes()[slot..slot + SLOT_LEN]);
@@ -895,7 +1077,11 @@ mod tests {
         for len in [0, 1, 464, 466, 930] {
             let mut v = bytes.clone();
             v.resize(len, 0);
-            assert_eq!(Header::parse(&v, &POLICY).unwrap_err(), HeaderError::WrongLength, "{len}");
+            assert_eq!(
+                Header::parse(&v, &POLICY).unwrap_err(),
+                HeaderError::WrongLength,
+                "{len}"
+            );
         }
     }
 
@@ -909,8 +1095,14 @@ mod tests {
             assert_eq!(Header::parse(&bytes, &POLICY).unwrap_err(), expected);
         };
         check(&|b| b[0] = b'b', HeaderError::BadMagic);
-        check(&|b| write(b, OFF_FORMAT_VERSION, &2u16.to_be_bytes()), HeaderError::UnsupportedVersion);
-        check(&|b| write(b, OFF_FORMAT_VERSION, &0u16.to_be_bytes()), HeaderError::UnsupportedVersion);
+        check(
+            &|b| write(b, OFF_FORMAT_VERSION, &2u16.to_be_bytes()),
+            HeaderError::UnsupportedVersion,
+        );
+        check(
+            &|b| write(b, OFF_FORMAT_VERSION, &0u16.to_be_bytes()),
+            HeaderError::UnsupportedVersion,
+        );
         check(&|b| set_u32(b, OFF_EPOCH, 0), HeaderError::ZeroEpoch);
         check(&|b| b[OFF_SLOT_COUNT] = 1, HeaderError::BadSlotCount);
         check(&|b| b[OFF_SLOT_COUNT] = 3, HeaderError::BadSlotCount);
@@ -930,7 +1122,10 @@ mod tests {
         );
         // Any non-zero byte in the type-2 KDF fields or salt.
         for offset in SLOT_OFF_KDF_M..SLOT_OFF_WRAP_NONCE {
-            check(&|b| b[RECOVERY_SLOT + offset] = 1, HeaderError::RecoverySlotNotZero);
+            check(
+                &|b| b[RECOVERY_SLOT + offset] = 1,
+                HeaderError::RecoverySlotNotZero,
+            );
         }
     }
 
@@ -950,14 +1145,23 @@ mod tests {
         assert_eq!(parse_with(524288, 3, 4), Ok(()));
         assert_eq!(parse_with(1 << 20, 8, 8), Ok(()));
         assert_eq!(parse_with(65535, 3, 1), policy(PolicyError::MemoryTooLow));
-        assert_eq!(parse_with((1 << 20) + 1, 3, 1), policy(PolicyError::MemoryTooHigh));
-        assert_eq!(parse_with(u32::MAX, 3, 1), policy(PolicyError::MemoryTooHigh));
+        assert_eq!(
+            parse_with((1 << 20) + 1, 3, 1),
+            policy(PolicyError::MemoryTooHigh)
+        );
+        assert_eq!(
+            parse_with(u32::MAX, 3, 1),
+            policy(PolicyError::MemoryTooHigh)
+        );
         assert_eq!(parse_with(65536, 2, 1), policy(PolicyError::PassesTooLow));
         assert_eq!(parse_with(65536, 9, 1), policy(PolicyError::PassesTooHigh));
         assert_eq!(parse_with(65536, 3, 0), policy(PolicyError::LanesTooLow));
         assert_eq!(parse_with(65536, 3, 9), policy(PolicyError::LanesTooHigh));
         // A header built with test parameters does not parse under v1.
-        assert_eq!(Header::parse(&good, &Policy::V1).unwrap_err(), HeaderError::Policy(PolicyError::MemoryTooLow));
+        assert_eq!(
+            Header::parse(&good, &Policy::V1).unwrap_err(),
+            HeaderError::Policy(PolicyError::MemoryTooLow)
+        );
     }
 
     #[test]

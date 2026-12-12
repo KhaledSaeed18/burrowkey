@@ -124,7 +124,11 @@ fn percent_decode(s: &str) -> String {
 }
 
 fn parse(seed: &str) -> Result<Params> {
-    let bad = || CliError::fail("The otp field does not hold a valid TOTP secret (base32, or an otpauth://totp/ URI).");
+    let bad = || {
+        CliError::fail(
+            "The otp field does not hold a valid TOTP secret (base32, or an otpauth://totp/ URI).",
+        )
+    };
     let seed = seed.trim();
     let Some(rest) = seed.strip_prefix("otpauth://") else {
         return Ok(Params {
@@ -134,7 +138,9 @@ fn parse(seed: &str) -> Result<Params> {
         });
     };
     if !rest.to_ascii_lowercase().starts_with("totp/") {
-        return Err(CliError::fail("Only time-based codes (otpauth://totp/) are supported."));
+        return Err(CliError::fail(
+            "Only time-based codes (otpauth://totp/) are supported.",
+        ));
     }
     let query = rest.split_once('?').map(|(_, q)| q).unwrap_or("");
     let mut p = Params {
@@ -147,10 +153,24 @@ fn parse(seed: &str) -> Result<Params> {
         let v = percent_decode(v);
         match k.to_ascii_lowercase().as_str() {
             "secret" => p.secret = base32_decode(&v).ok_or_else(bad)?,
-            "digits" => p.digits = v.parse().ok().filter(|d| (6..=8).contains(d)).ok_or_else(bad)?,
-            "period" => p.period = v.parse().ok().filter(|s| (1..=3600).contains(s)).ok_or_else(bad)?,
+            "digits" => {
+                p.digits = v
+                    .parse()
+                    .ok()
+                    .filter(|d| (6..=8).contains(d))
+                    .ok_or_else(bad)?
+            }
+            "period" => {
+                p.period = v
+                    .parse()
+                    .ok()
+                    .filter(|s| (1..=3600).contains(s))
+                    .ok_or_else(bad)?
+            }
             "algorithm" if !v.eq_ignore_ascii_case("sha1") => {
-                return Err(CliError::fail("Only SHA1 TOTP codes are supported in this build."))
+                return Err(CliError::fail(
+                    "Only SHA1 TOTP codes are supported in this build.",
+                ))
             }
             _ => {}
         }
@@ -194,14 +214,22 @@ mod tests {
 
     #[test]
     fn sha1_vectors() {
-        assert_eq!(hex(&sha1(b"abc")), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(
+            hex(&sha1(b"abc")),
+            "a9993e364706816aba3e25717850c26c9cd0d89d"
+        );
         assert_eq!(hex(&sha1(b"")), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
         assert_eq!(
-            hex(&sha1(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+            hex(&sha1(
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+            )),
             "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
         );
         let million = vec![b'a'; 1_000_000];
-        assert_eq!(hex(&sha1(&million)), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+        assert_eq!(
+            hex(&sha1(&million)),
+            "34aa973cd4c4daa4f61eeb2bdbad27316534016f"
+        );
     }
 
     #[test]

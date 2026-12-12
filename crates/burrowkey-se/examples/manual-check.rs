@@ -96,7 +96,9 @@ mod mac {
 
         let available = SecureEnclaveSealer::is_available();
         let biometry = SecureEnclaveSealer::biometry_enrolled();
-        println!("Secure Enclave available: {available}; Touch ID fingerprints enrolled: {biometry}\n");
+        println!(
+            "Secure Enclave available: {available}; Touch ID fingerprints enrolled: {biometry}\n"
+        );
         if !available {
             t.record("Secure Enclave available", false, None, "");
             return 1;
@@ -107,7 +109,12 @@ mod mac {
         // 1. Sealing never prompts.
         let (presence, took) = timed(|| setup.try_seal(Access::Presence, SECRET_KEY));
         let ok = presence.is_ok() && took < Duration::from_secs(2);
-        t.record("1 seal with Presence, no prompt expected", ok, Some(took), &show(&presence));
+        t.record(
+            "1 seal with Presence, no prompt expected",
+            ok,
+            Some(took),
+            &show(&presence),
+        );
         let Ok(presence) = presence else {
             return 1;
         };
@@ -126,7 +133,12 @@ mod mac {
         let s = SecureEnclaveSealer::new(REASON);
         let (opened, took) = timed(|| s.try_open(&presence));
         let ok = matches!(&opened, Ok(p) if &p[..] == SECRET_KEY);
-        t.record("3 open Presence blob after one prompt", ok, Some(took), &show(&opened));
+        t.record(
+            "3 open Presence blob after one prompt",
+            ok,
+            Some(took),
+            &show(&opened),
+        );
         let reason_shown = yes(&format!("Did the prompt include the words \"{REASON}\"?"));
         t.record("3b prompt shows the reason string", reason_shown, None, "");
 
@@ -135,7 +147,12 @@ mod mac {
         let s = SecureEnclaveSealer::new(REASON);
         let (cancelled, took) = timed(|| s.try_open(&presence));
         let ok = matches!(&cancelled, Err(e) if e.kind == SealError::Cancelled);
-        t.record("4 cancelled prompt reports Cancelled", ok, Some(took), &show(&cancelled));
+        t.record(
+            "4 cancelled prompt reports Cancelled",
+            ok,
+            Some(took),
+            &show(&cancelled),
+        );
         let kept = s.key_present(&presence);
         t.record("4b key still present after the cancel", kept, None, "");
 
@@ -143,7 +160,12 @@ mod mac {
         let biometry_blob = if biometry {
             let (sealed, took) = timed(|| setup.try_seal(Access::Biometry, VAULT_KEY));
             let ok = sealed.is_ok() && took < Duration::from_secs(2);
-            t.record("5 seal with Biometry, no prompt expected", ok, Some(took), &show(&sealed));
+            t.record(
+                "5 seal with Biometry, no prompt expected",
+                ok,
+                Some(took),
+                &show(&sealed),
+            );
             sealed.ok()
         } else {
             t.skip("5 seal with Biometry", "no fingerprints enrolled");
@@ -154,7 +176,12 @@ mod mac {
             let s = SecureEnclaveSealer::new(REASON);
             let (opened, took) = timed(|| s.try_open(blob));
             let ok = matches!(&opened, Ok(p) if &p[..] == VAULT_KEY);
-            t.record("6 open Biometry blob after one touch", ok, Some(took), &show(&opened));
+            t.record(
+                "6 open Biometry blob after one touch",
+                ok,
+                Some(took),
+                &show(&opened),
+            );
         } else {
             t.skip("6 open Biometry blob", "nothing sealed in step 5");
         }
@@ -169,18 +196,34 @@ mod mac {
         );
         let s = SecureEnclaveSealer::new(REASON);
         let (a, took_a) = timed(|| s.try_open(&presence));
-        println!("     open secret_key.sealed (Presence): {} [{} ms]", show(&a), took_a.as_millis());
+        println!(
+            "     open secret_key.sealed (Presence): {} [{} ms]",
+            show(&a),
+            took_a.as_millis()
+        );
         let (rebuilt, took_b) = timed(|| s.try_seal(Access::Biometry, VAULT_KEY));
-        println!("     rebuild se_slot (seal Biometry):   {} [{} ms]", show(&rebuilt), took_b.as_millis());
+        println!(
+            "     rebuild se_slot (seal Biometry):   {} [{} ms]",
+            show(&rebuilt),
+            took_b.as_millis()
+        );
         let (b, took_c) = match &second {
             Ok(blob) => timed(|| s.try_open(blob)),
             Err(e) => (Err(*e), Duration::ZERO),
         };
-        println!("     open a second Presence blob:       {} [{} ms]", show(&b), took_c.as_millis());
+        println!(
+            "     open a second Presence blob:       {} [{} ms]",
+            show(&b),
+            took_c.as_millis()
+        );
         let mut ok = a.is_ok() && b.is_ok();
         if let Some(blob) = &biometry_blob {
             let (c, took_d) = timed(|| s.try_open(blob));
-            println!("     open the Biometry blob:            {} [{} ms]", show(&c), took_d.as_millis());
+            println!(
+                "     open the Biometry blob:            {} [{} ms]",
+                show(&c),
+                took_d.as_millis()
+            );
             ok &= c.is_ok();
         }
         let count = line("  ?? How many prompts did you see in step 7? ");
@@ -196,7 +239,12 @@ mod mac {
         pause("Step 8: a prompt should appear again (the session ended). Click Cancel.");
         let (again, took) = timed(|| s.try_open(&presence));
         let ok = matches!(&again, Err(e) if e.kind == SealError::Cancelled);
-        t.record("8 after end_session the next open prompts again", ok, Some(took), &show(&again));
+        t.record(
+            "8 after end_session the next open prompts again",
+            ok,
+            Some(took),
+            &show(&again),
+        );
 
         println!("{} PASS, {} FAIL, {} SKIP", t.pass, t.fail, t.skip);
         i32::from(t.fail > 0)

@@ -55,7 +55,8 @@ pub fn check_project(what: &str, s: &str) -> Result<()> {
     let ok = !s.is_empty()
         && s.len() <= 64
         && s.as_bytes()[0].is_ascii_alphanumeric()
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
     if ok {
         Ok(())
     } else {
@@ -130,7 +131,11 @@ pub fn parse_addr(s: &str) -> Result<Addr> {
     if let Some(hex) = s.strip_prefix("id:") {
         return parse_hex::<16>(hex)
             .map(|b| Addr::Id(ItemId(b)))
-            .ok_or_else(|| CliError::usage(format!("{s:?} is not a valid item ID (id: and 32 lowercase hex digits).")));
+            .ok_or_else(|| {
+                CliError::usage(format!(
+                    "{s:?} is not a valid item ID (id: and 32 lowercase hex digits)."
+                ))
+            });
     }
     let mut parts = s.split('/');
     let first = parts.next().unwrap_or_default();
@@ -179,7 +184,11 @@ pub enum Scope {
 pub fn find<'v>(entries: &'v [Entry], addr: &Addr, scope: Scope) -> Result<&'v Entry> {
     let wanted = |e: &&Entry| scope == Scope::Any || !e.is_deleted();
     let found: Vec<&Entry> = match addr {
-        Addr::Id(id) => entries.iter().filter(|e| e.item_id == *id).filter(wanted).collect(),
+        Addr::Id(id) => entries
+            .iter()
+            .filter(|e| e.item_id == *id)
+            .filter(wanted)
+            .collect(),
         Addr::Name { project, title } => entries
             .iter()
             .filter(|e| matches_name(&e.overview, project.as_deref(), title))
@@ -221,7 +230,9 @@ fn not_found(entries: &[Entry], addr: &Addr, scope: Scope) -> CliError {
         // Same title in other projects: say so, never pick one.
         let others: Vec<String> = entries
             .iter()
-            .filter(|e| !e.is_deleted() && e.overview.title == *title && e.overview.project != *project)
+            .filter(|e| {
+                !e.is_deleted() && e.overview.title == *title && e.overview.project != *project
+            })
             .map(|e| address_of(&e.overview))
             .collect();
         if !others.is_empty() {
@@ -350,7 +361,8 @@ pub fn kind_for(item_type: &str, name: &str) -> Kind {
 }
 
 pub fn new_field(name: &str, value: FieldValue) -> Result<Field> {
-    let fid = random_id().map_err(|_| CliError::fail("The system's random number source failed."))?;
+    let fid =
+        random_id().map_err(|_| CliError::fail("The system's random number source failed."))?;
     Ok(Field::new(FieldId(fid), name, value))
 }
 

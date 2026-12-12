@@ -15,8 +15,10 @@ use burrowkey_core::vault::VaultId;
 use crate::errors::Result;
 
 /// Whether this binary is an insecure test build (said on every vault command).
-pub const INSECURE_BUILD: bool =
-    cfg!(any(feature = "insecure-file-sealer", feature = "insecure-test-kdf"));
+pub const INSECURE_BUILD: bool = cfg!(any(
+    feature = "insecure-file-sealer",
+    feature = "insecure-test-kdf"
+));
 
 #[cfg(all(target_os = "macos", not(feature = "insecure-file-sealer")))]
 pub fn platform_sealer(_base: &Path, _vault_id: &VaultId) -> Result<impl DeviceSealer> {

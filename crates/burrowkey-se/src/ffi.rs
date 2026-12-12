@@ -43,7 +43,8 @@ unsafe extern "C" {
         err_domain: *mut i32,
         err_code: *mut i64,
     ) -> i32;
-    fn bk_se_probe(rep: *const u8, rep_len: usize, err_domain: *mut i32, err_code: *mut i64) -> i32;
+    fn bk_se_probe(rep: *const u8, rep_len: usize, err_domain: *mut i32, err_code: *mut i64)
+        -> i32;
     fn bk_se_biometry_state(
         out: *mut u8,
         cap: usize,
@@ -146,7 +147,10 @@ fn failure(code: i32, domain: i32, os_code: i64) -> Failure {
     };
     Failure {
         status: Status::from_code(code),
-        os: domain.map(|domain| OsCode { domain, code: os_code }),
+        os: domain.map(|domain| OsCode {
+            domain,
+            code: os_code,
+        }),
     }
 }
 
@@ -261,7 +265,13 @@ pub(crate) fn biometry_state() -> Result<Vec<u8>, Failure> {
     // passed; `len`, `domain` and `code` are local integers. The shim writes
     // within those bounds and keeps no pointer.
     let status = unsafe {
-        bk_se_biometry_state(out.as_mut_ptr(), out.len(), &mut len, &mut domain, &mut code)
+        bk_se_biometry_state(
+            out.as_mut_ptr(),
+            out.len(),
+            &mut len,
+            &mut domain,
+            &mut code,
+        )
     };
     if status != 0 {
         return Err(failure(status, domain, code));

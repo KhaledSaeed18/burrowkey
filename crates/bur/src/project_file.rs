@@ -58,7 +58,11 @@ pub fn parse_reference(s: &str) -> std::result::Result<Reference, String> {
             model::parse_addr(&format!("{project}/{title}")).map_err(|e| e.msg)?,
             *field,
         ),
-        _ => return Err("a reference is burrowkey://title/field or burrowkey://project/title/field".into()),
+        _ => {
+            return Err(
+                "a reference is burrowkey://title/field or burrowkey://project/title/field".into(),
+            )
+        }
     };
     if matches!(item, Addr::Id(_)) && parts.len() != 2 {
         return Err("an id: reference is burrowkey://id:<hex>/field".into());
@@ -115,7 +119,9 @@ fn parse_string(s: &str, line: usize) -> Result<(String, &str)> {
 }
 
 fn is_bare_key(k: &str) -> bool {
-    !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    !k.is_empty()
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn rest_is_comment(rest: &str, line: usize) -> Result<()> {
@@ -136,7 +142,9 @@ enum Section {
 
 pub fn parse(text: &str) -> Result<ProjectFile> {
     if text.len() > MAX_SIZE {
-        return Err(CliError::fail(format!("{FILE_NAME} is larger than 64 KiB.")));
+        return Err(CliError::fail(format!(
+            "{FILE_NAME} is larger than 64 KiB."
+        )));
     }
     let mut out = ProjectFile::default();
     let mut section = Section::Top;
@@ -164,7 +172,12 @@ pub fn parse(text: &str) -> Result<ProjectFile> {
                     section = Section::Files;
                 }
                 "env" | "files" => return Err(err(line, "a table appears twice")),
-                other => return Err(err(line, &format!("unknown table [{other}]; only [env] and [files] exist"))),
+                other => {
+                    return Err(err(
+                        line,
+                        &format!("unknown table [{other}]; only [env] and [files] exist"),
+                    ))
+                }
             }
             continue;
         }
@@ -185,15 +198,22 @@ pub fn parse(text: &str) -> Result<ProjectFile> {
                     other => {
                         return Err(err(
                             line,
-                            &format!("unknown setting {other:?}; only project and default_env exist"),
+                            &format!(
+                                "unknown setting {other:?}; only project and default_env exist"
+                            ),
                         ))
                     }
                 };
                 if slot.is_some() {
                     return Err(err(line, &format!("{key} is set twice")));
                 }
-                let what = if key == "project" { "The project name" } else { "The environment name" };
-                model::check_project(what, &value).map_err(|e| err(line, e.msg.trim_end_matches('.')))?;
+                let what = if key == "project" {
+                    "The project name"
+                } else {
+                    "The environment name"
+                };
+                model::check_project(what, &value)
+                    .map_err(|e| err(line, e.msg.trim_end_matches('.')))?;
                 *slot = Some(value);
             }
             Section::Env | Section::Files => {
@@ -204,7 +224,11 @@ pub fn parse(text: &str) -> Result<ProjectFile> {
                     return Err(err(line, &format!("{key} is defined twice")));
                 }
                 let r = parse_reference(&value).map_err(|e| err(line, &e))?;
-                let list = if section == Section::Env { &mut out.env } else { &mut out.files };
+                let list = if section == Section::Env {
+                    &mut out.env
+                } else {
+                    &mut out.files
+                };
                 list.push((key.to_owned(), r));
             }
         }
@@ -271,21 +295,21 @@ mod tests {
     #[test]
     fn refusals() {
         for bad in [
-            "project = myapp",                      // unquoted
-            "project = \"a\"\nproject = \"b\"",     // twice
-            "vault = \"x\"",                        // unknown key
-            "[tool]\n",                             // unknown table
-            "[env]\n[env]\n",                       // table twice
+            "project = myapp",                                         // unquoted
+            "project = \"a\"\nproject = \"b\"",                        // twice
+            "vault = \"x\"",                                           // unknown key
+            "[tool]\n",                                                // unknown table
+            "[env]\n[env]\n",                                          // table twice
             "[env]\nA = \"burrowkey://x/y\"\nA = \"burrowkey://x/z\"", // duplicate
-            "[env]\nA-B = \"burrowkey://x/y\"",     // bad variable name
-            "[env]\nA = \"https://x/y\"",           // not a reference
-            "[env]\nA = \"burrowkey://a/b/c/d\"",   // too many segments
-            "[env]\nA = \"burrowkey://x\"",         // no field
-            "project = \"my app\"",                 // bad project name
-            "project = \"x\" extra",                // trailing text
-            "project = \"x",                        // unterminated
-            "project = \"\\u0041\"",                // unsupported escape
-            "[env]\nA = [\"burrowkey://x/y\"]",     // array
+            "[env]\nA-B = \"burrowkey://x/y\"",                        // bad variable name
+            "[env]\nA = \"https://x/y\"",                              // not a reference
+            "[env]\nA = \"burrowkey://a/b/c/d\"",                      // too many segments
+            "[env]\nA = \"burrowkey://x\"",                            // no field
+            "project = \"my app\"",                                    // bad project name
+            "project = \"x\" extra",                                   // trailing text
+            "project = \"x",                                           // unterminated
+            "project = \"\\u0041\"",                                   // unsupported escape
+            "[env]\nA = [\"burrowkey://x/y\"]",                        // array
         ] {
             assert!(parse(bad).is_err(), "{bad:?}");
         }
@@ -301,7 +325,9 @@ mod tests {
     fn references() {
         let r = parse_reference("burrowkey://id:00112233445566778899aabbccddeeff/value").unwrap();
         assert!(matches!(r.item, Addr::Id(_)));
-        assert!(parse_reference("burrowkey://p/id:00112233445566778899aabbccddeeff/value").is_err());
+        assert!(
+            parse_reference("burrowkey://p/id:00112233445566778899aabbccddeeff/value").is_err()
+        );
         assert!(parse_reference("burrowkey:///value").is_err());
     }
 }

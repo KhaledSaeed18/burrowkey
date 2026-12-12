@@ -84,7 +84,11 @@ fn vault_ids_in(dir: &Path) -> Result<Vec<VaultId>> {
 }
 
 pub fn parse_hex<const N: usize>(s: &str) -> Option<[u8; N]> {
-    if s.len() != 2 * N || !s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+    if s.len() != 2 * N
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
         return None;
     }
     let mut out = [0u8; N];
@@ -112,13 +116,21 @@ fn home_dir() -> Result<PathBuf> {
         let mut pw: libc::passwd = std::mem::zeroed();
         let mut buf = vec![0 as libc::c_char; 4096];
         let mut out: *mut libc::passwd = std::ptr::null_mut();
-        let rc = libc::getpwuid_r(libc::getuid(), &mut pw, buf.as_mut_ptr(), buf.len(), &mut out);
+        let rc = libc::getpwuid_r(
+            libc::getuid(),
+            &mut pw,
+            buf.as_mut_ptr(),
+            buf.len(),
+            &mut out,
+        );
         if rc == 0 && !out.is_null() && !pw.pw_dir.is_null() {
             let dir = CStr::from_ptr(pw.pw_dir).to_bytes().to_vec();
             return Ok(PathBuf::from(OsString::from_vec(dir)));
         }
     }
-    Err(CliError::fail("Could not find your home directory (HOME is not set)."))
+    Err(CliError::fail(
+        "Could not find your home directory (HOME is not set).",
+    ))
 }
 
 /// Expands a leading `~/` (zsh does not expand it after `name=`).

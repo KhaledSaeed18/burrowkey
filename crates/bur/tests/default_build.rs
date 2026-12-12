@@ -36,7 +36,10 @@ fn normal_build_never_uses_a_software_sealer_or_scripted_prompts() {
     let o = run(&h, &["init"]);
     assert_eq!(o.status.code(), Some(1));
     let err = String::from_utf8_lossy(&o.stderr);
-    assert!(!err.contains("WARNING"), "no insecure banner in a normal build: {err}");
+    assert!(
+        !err.contains("WARNING"),
+        "no insecure banner in a normal build: {err}"
+    );
     let base = h.join("Library/Application Support/burrowkey");
     assert!(!base.join("insecure-test-device-key").exists());
     let _ = std::fs::remove_dir_all(&h);

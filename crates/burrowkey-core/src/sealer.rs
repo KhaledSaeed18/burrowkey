@@ -288,7 +288,10 @@ mod tests {
         assert!(again.key_present(&blob));
         assert_eq!(&again.open(&blob).unwrap()[..], b"secret");
         let other_key = InsecureTestSealer::from_material(id, Zeroizing::new([8u8; 32]));
-        assert_eq!(other_key.open(&blob).unwrap_err(), SealError::KeyUnavailable);
+        assert_eq!(
+            other_key.open(&blob).unwrap_err(),
+            SealError::KeyUnavailable
+        );
         let other_id = InsecureTestSealer::from_material([6u8; 16], Zeroizing::new([9u8; 32]));
         assert!(!other_id.key_present(&blob));
     }

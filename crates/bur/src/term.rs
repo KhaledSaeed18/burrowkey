@@ -308,7 +308,9 @@ pub fn read_stdin_all(max: usize) -> Result<Zeroizing<Vec<u8>>> {
 fn read_stdin_line() -> Result<Option<SecretBuf>> {
     let mut buf = SecretBuf::new();
     loop {
-        match read_byte(libc::STDIN_FILENO).map_err(|e| CliError::fail(format!("Could not read stdin: {e}.")))? {
+        match read_byte(libc::STDIN_FILENO)
+            .map_err(|e| CliError::fail(format!("Could not read stdin: {e}.")))?
+        {
             Byte::Got(b'\n') => break,
             Byte::Got(b) => buf.push(b),
             Byte::Eof if buf.len() == 0 => return Ok(None),
@@ -328,7 +330,12 @@ fn read_stdin_line() -> Result<Option<SecretBuf>> {
 fn open_tty() -> io::Result<OwnedFd> {
     let path = c"/dev/tty";
     // SAFETY: opening a fixed path; the descriptor is owned below.
-    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC,
+        )
+    };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }

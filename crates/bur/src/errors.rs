@@ -213,15 +213,15 @@ fn update_sentence(e: UpdateError) -> String {
             format!("The change is refused: {e}.")
         }
         UpdateError::Invalid(r) => format!("The item cannot be stored: {r}."),
-        _ => format!(
-            "The vault changed while this command ran ({e}). Run the command again."
-        ),
+        _ => format!("The vault changed while this command ran ({e}). Run the command again."),
     }
 }
 
 fn storage_sentence(e: &FsError) -> String {
     match e {
-        FsError::NoSpace => "The disk is full. Nothing was changed; free some space and try again.".into(),
+        FsError::NoSpace => {
+            "The disk is full. Nothing was changed; free some space and try again.".into()
+        }
         FsError::Unsafe { path, reason } => {
             let why = match reason {
                 UnsafeReason::Symlink => "it is a symbolic link",

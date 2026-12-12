@@ -212,8 +212,8 @@ fn help_and_usage_need_no_vault() {
     r.ok();
     assert!(r.out.contains("add TYPE NAME"));
     for cmd in [
-        "add", "get", "ls", "edit", "rm", "run", "import", "key", "check", "init", "history", "backup",
-        "restore", "export",
+        "add", "get", "ls", "edit", "rm", "run", "import", "key", "check", "init", "history",
+        "backup", "restore", "export",
     ] {
         let r = h.run(&[cmd, "--help"], "");
         assert_eq!(r.code, Some(0), "{cmd} --help");
@@ -245,7 +245,11 @@ fn init_add_get_ls_edit_rm_history() {
     assert!(r.err.contains("already exists"));
 
     // add: a token from stdin, a login from prompts.
-    h.run(&["add", "token", "openai", "--stdin"], "sk-test-4f9a8b7c6d5e\n").ok();
+    h.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e\n",
+    )
+    .ok();
     let r = h.run(
         &["add", "login", "github", "--tag", "work"],
         "alice\nhunter2-fake-pass\nhttps://github.com/login\n",
@@ -294,15 +298,25 @@ fn init_add_get_ls_edit_rm_history() {
     assert!(r.err.contains("No item named git."));
 
     // edit: --set from stdin, --unset, interactive Enter keeps.
-    h.run(&["edit", "github", "--set", "password", "--stdin"], "changed-pass\n").ok();
-    assert_eq!(h.run(&["get", "github", "password"], "").out, "changed-pass");
+    h.run(
+        &["edit", "github", "--set", "password", "--stdin"],
+        "changed-pass\n",
+    )
+    .ok();
+    assert_eq!(
+        h.run(&["get", "github", "password"], "").out,
+        "changed-pass"
+    );
     h.run(&["edit", "github", "--unset", "url"], "").ok();
     let r = h.run(&["get", "github", "url"], "");
     assert_eq!(r.code, Some(1));
     let r = h.run(&["edit", "github"], "bob\n\n");
     r.ok();
     assert_eq!(h.run(&["get", "github", "username"], "").out, "bob");
-    assert_eq!(h.run(&["get", "github", "password"], "").out, "changed-pass");
+    assert_eq!(
+        h.run(&["get", "github", "password"], "").out,
+        "changed-pass"
+    );
     let r = h.run(&["edit", "github"], "\n\n");
     assert!(r.err.contains("No changes."));
 
@@ -319,8 +333,14 @@ fn init_add_get_ls_edit_rm_history() {
     assert!(r.out.contains("deleted"));
     assert_no_secret(&r.out, "history");
     h.run(&["history", "github", "--restore", "1"], "").ok();
-    assert_eq!(h.run(&["get", "github", "password"], "").out, "hunter2-fake-pass");
-    assert_eq!(h.run(&["get", "github", "url"], "").out, "https://github.com/login");
+    assert_eq!(
+        h.run(&["get", "github", "password"], "").out,
+        "hunter2-fake-pass"
+    );
+    assert_eq!(
+        h.run(&["get", "github", "url"], "").out,
+        "https://github.com/login"
+    );
 
     // check reads every revision.
     let r = h.run(&["check"], "");
@@ -337,7 +357,8 @@ fn projects_files_and_name_rules() {
     let src = h.root.join("sa.json");
     std::fs::write(&src, "{\"key\": \"file-content-secret-42\"}\n").unwrap();
     let spec = format!("key.json={}", src.display());
-    h.run(&["add", "file", "myapp/gcp-key", "--file", &spec], "").ok();
+    h.run(&["add", "file", "myapp/gcp-key", "--file", &spec], "")
+        .ok();
     let r = h.run(&["get", "myapp/gcp-key", "key.json"], "");
     assert_eq!(r.out, "{\"key\": \"file-content-secret-42\"}\n");
     let r = h.run(&["get", "myapp/gcp-key"], "");
@@ -347,17 +368,35 @@ fn projects_files_and_name_rules() {
     let r = h.run(&["get", "gcp-key"], "");
     assert_eq!(r.code, Some(1));
     assert!(r.err.contains("Did you mean myapp/gcp-key?"), "{}", r.err);
-    assert!(h.run(&["ls", "-p", "myapp"], "").out.contains("myapp/gcp-key"));
-    assert_eq!(h.run(&["add", "token", "a/b/c", "--stdin"], "x").code, Some(2));
+    assert!(h
+        .run(&["ls", "-p", "myapp"], "")
+        .out
+        .contains("myapp/gcp-key"));
+    assert_eq!(
+        h.run(&["add", "token", "a/b/c", "--stdin"], "x").code,
+        Some(2)
+    );
     assert_eq!(h.run(&["add", "env", "noproject"], "").code, Some(2));
-    assert_eq!(h.run(&["add", "token", "my app/x", "--stdin"], "x").code, Some(2));
+    assert_eq!(
+        h.run(&["add", "token", "my app/x", "--stdin"], "x").code,
+        Some(2)
+    );
     // env items: names must be variable names; --from copies names.
-    let r = h.run(&["add", "env", "myapp/dev"], "A_KEY\nenv-secret-value-1\nnot-valid\nB\nb-val\n\n");
+    let r = h.run(
+        &["add", "env", "myapp/dev"],
+        "A_KEY\nenv-secret-value-1\nnot-valid\nB\nb-val\n\n",
+    );
     r.ok();
     assert!(r.err.contains("not allowed"));
-    let r = h.run(&["add", "env", "myapp/staging", "--from", "myapp/dev"], "\nstaging-b\n");
+    let r = h.run(
+        &["add", "env", "myapp/staging", "--from", "myapp/dev"],
+        "\nstaging-b\n",
+    );
     r.ok();
-    assert_eq!(h.run(&["get", "myapp/staging", "A_KEY"], "").out, "env-secret-value-1");
+    assert_eq!(
+        h.run(&["get", "myapp/staging", "A_KEY"], "").out,
+        "env-secret-value-1"
+    );
     assert_eq!(h.run(&["get", "myapp/staging", "B"], "").out, "staging-b");
 }
 
@@ -366,7 +405,10 @@ fn otp_fields_release_codes() {
     let h = Home::new();
     h.init();
     h.run(&["add", "token", "aws", "--stdin"], "x").ok();
-    let r = h.run(&["edit", "aws", "--set", "otp", "--stdin"], "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n");
+    let r = h.run(
+        &["edit", "aws", "--set", "otp", "--stdin"],
+        "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n",
+    );
     r.ok();
     assert!(r.err.contains("second factor"));
     let code = h.run(&["get", "aws", "otp"], "").out;
@@ -385,7 +427,11 @@ fn env_project(h: &Home) -> PathBuf {
     .unwrap();
     let r = h.run_in(&dir, &["import", ".env"], "n\n");
     r.ok();
-    assert!(r.err.contains("Imported 3 variables into myapp/dev."), "{}", r.err);
+    assert!(
+        r.err.contains("Imported 3 variables into myapp/dev."),
+        "{}",
+        r.err
+    );
     assert!(r.err.contains("Wrote burrowkey.toml"));
     assert!(r.err.contains("rotate those values"));
     assert_no_secret(&r.err, "import");
@@ -401,7 +447,10 @@ fn import_and_run_deliver_to_the_child() {
     let h = Home::new();
     h.init();
     let dir = env_project(&h);
-    assert_eq!(h.run(&["get", "myapp/dev", "GREETING"], "").out, "hello world");
+    assert_eq!(
+        h.run(&["get", "myapp/dev", "GREETING"], "").out,
+        "hello world"
+    );
 
     // First run: the trust prompt lists the item; No stops it.
     let r = h.run_in(&dir, &["run", "--", "/usr/bin/env"], "n\n");
@@ -425,7 +474,11 @@ fn import_and_run_deliver_to_the_child() {
     h.run_in(&sub, &["run", "--", "/usr/bin/true"], "").ok();
 
     // Exit codes and signals pass through.
-    assert_eq!(h.run_in(&dir, &["run", "--", "/bin/sh", "-c", "exit 7"], "").code, Some(7));
+    assert_eq!(
+        h.run_in(&dir, &["run", "--", "/bin/sh", "-c", "exit 7"], "")
+            .code,
+        Some(7)
+    );
     let r = h.run_in(&dir, &["run", "--", "/bin/sh", "-c", "kill -TERM $$"], "");
     assert_eq!(r.signal, Some(libc_sigterm()));
     let r = h.run_in(&dir, &["run", "--", "/no/such/command"], "");
@@ -434,17 +487,36 @@ fn import_and_run_deliver_to_the_child() {
     // --via fd: a one-time pipe, its path in place of the token.
     let r = h.run_in(
         &dir,
-        &["run", "--via", "fd", "--", "/bin/sh", "-c", "cat {{BURROWKEY_FILE}}; echo; env"],
+        &[
+            "run",
+            "--via",
+            "fd",
+            "--",
+            "/bin/sh",
+            "-c",
+            "cat {{BURROWKEY_FILE}}; echo; env",
+        ],
         "",
     );
     r.ok();
     assert!(r.out.contains("API_KEY='env-secret-value-1'\n"));
     assert!(r.out.contains("BURROWKEY_ENV_FILE=/dev/fd/"));
-    assert!(!r.out.contains("\nAPI_KEY=env"), "not in the environment with fd");
+    assert!(
+        !r.out.contains("\nAPI_KEY=env"),
+        "not in the environment with fd"
+    );
     // Sourced by a shell, values come back exactly.
     let r = h.run_in(
         &dir,
-        &["run", "--via", "fd", "--", "/bin/bash", "-c", "set -a; . \"$BURROWKEY_ENV_FILE\"; printf %s \"$GREETING\""],
+        &[
+            "run",
+            "--via",
+            "fd",
+            "--",
+            "/bin/bash",
+            "-c",
+            "set -a; . \"$BURROWKEY_ENV_FILE\"; printf %s \"$GREETING\"",
+        ],
         "",
     );
     assert_eq!(r.out, "hello world");
@@ -453,7 +525,15 @@ fn import_and_run_deliver_to_the_child() {
     // codes still pass through.
     let r = h.run_in(
         &dir,
-        &["run", "--via", "file", "--", "/bin/sh", "-c", "stat -f %Lp \"$BURROWKEY_ENV_FILE\"; echo \"$BURROWKEY_ENV_FILE\"; exit 3"],
+        &[
+            "run",
+            "--via",
+            "file",
+            "--",
+            "/bin/sh",
+            "-c",
+            "stat -f %Lp \"$BURROWKEY_ENV_FILE\"; echo \"$BURROWKEY_ENV_FILE\"; exit 3",
+        ],
         "",
     );
     assert_eq!(r.code, Some(3));
@@ -461,13 +541,35 @@ fn import_and_run_deliver_to_the_child() {
     assert_eq!(lines.next(), Some("600"));
     let path = PathBuf::from(lines.next().unwrap());
     assert!(!path.exists(), "temporary file removed");
-    assert!(!path.parent().unwrap().exists(), "temporary directory removed");
-    let r = h.run_in(&dir, &["run", "--via", "file", "--", "/bin/sh", "-c", "kill -TERM $$"], "");
+    assert!(
+        !path.parent().unwrap().exists(),
+        "temporary directory removed"
+    );
+    let r = h.run_in(
+        &dir,
+        &[
+            "run",
+            "--via",
+            "file",
+            "--",
+            "/bin/sh",
+            "-c",
+            "kill -TERM $$",
+        ],
+        "",
+    );
     assert_eq!(r.signal, Some(libc_sigterm()));
-    assert_eq!(std::fs::read_dir(h.root.join("tmp")).unwrap().count(), 0, "nothing left in TMPDIR");
+    assert_eq!(
+        std::fs::read_dir(h.root.join("tmp")).unwrap().count(),
+        0,
+        "nothing left in TMPDIR"
+    );
 
     // -p without a file; the token needs fd or file.
-    let r = h.run(&["run", "-p", "myapp", "-e", "dev", "--", "/usr/bin/env"], "");
+    let r = h.run(
+        &["run", "-p", "myapp", "-e", "dev", "--", "/usr/bin/env"],
+        "",
+    );
     r.ok();
     assert!(r.out.contains("GREETING=hello world"));
     let r = h.run(&["run", "-p", "myapp", "--", "/usr/bin/env"], "");
@@ -480,7 +582,11 @@ fn import_and_run_deliver_to_the_child() {
     assert_no_secret(&r.out, "run without a project");
 
     // Re-import with a change: counted, one revision.
-    std::fs::write(dir.join(".env"), "API_KEY=env-secret-value-1\nGREETING=hi\n").unwrap();
+    std::fs::write(
+        dir.join(".env"),
+        "API_KEY=env-secret-value-1\nGREETING=hi\n",
+    )
+    .unwrap();
     let r = h.run_in(&dir, &["import", ".env"], "y\n");
     r.ok();
     assert!(r.err.contains("0 new, 1 changed, 1 unchanged"), "{}", r.err);
@@ -496,10 +602,24 @@ fn references_files_and_the_trust_check() {
     let h = Home::new();
     h.init();
     let dir = env_project(&h);
-    h.run(&["add", "token", "stripe-test", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    h.run(
+        &["add", "token", "stripe-test", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
     let src = h.root.join("sa.json");
     std::fs::write(&src, "file-content-secret-42").unwrap();
-    h.run(&["add", "file", "myapp/gcp-key", "--file", &format!("key.json={}", src.display())], "").ok();
+    h.run(
+        &[
+            "add",
+            "file",
+            "myapp/gcp-key",
+            "--file",
+            &format!("key.json={}", src.display()),
+        ],
+        "",
+    )
+    .ok();
     h.run_in(&dir, &["run", "--", "/usr/bin/true"], "y\n").ok();
 
     // Changing the file asks again, and an outside item is marked.
@@ -511,12 +631,23 @@ fn references_files_and_the_trust_check() {
     let script = "echo \"$STRIPE_KEY\"; cat \"$GOOGLE_APPLICATION_CREDENTIALS\"; echo; echo \"$GOOGLE_APPLICATION_CREDENTIALS\"";
     let r = h.run_in(&dir, &["run", "--", "/bin/sh", "-c", script], "y\n");
     r.ok();
-    assert!(r.err.contains("stripe-test/value  (outside this project)"), "{}", r.err);
-    assert!(r.err.contains("myapp/gcp-key/key.json  (as a file)"), "{}", r.err);
+    assert!(
+        r.err.contains("stripe-test/value  (outside this project)"),
+        "{}",
+        r.err
+    );
+    assert!(
+        r.err.contains("myapp/gcp-key/key.json  (as a file)"),
+        "{}",
+        r.err
+    );
     let lines: Vec<&str> = r.out.lines().collect();
     assert_eq!(lines[0], "sk-test-4f9a8b7c6d5e");
     assert_eq!(lines[1], "file-content-secret-42");
-    assert!(!Path::new(lines[2]).exists(), "[files] entry removed after the run");
+    assert!(
+        !Path::new(lines[2]).exists(),
+        "[files] entry removed after the run"
+    );
 
     // A reference to a missing item stops the run before the child starts.
     std::fs::write(
@@ -529,7 +660,11 @@ fn references_files_and_the_trust_check() {
     assert!(!r.out.contains("started"));
     assert!(r.err.contains("No item named missing"));
     // A malformed file is refused with its line.
-    std::fs::write(dir.join("burrowkey.toml"), "project = \"myapp\"\nvault = \"x\"\n").unwrap();
+    std::fs::write(
+        dir.join("burrowkey.toml"),
+        "project = \"myapp\"\nvault = \"x\"\n",
+    )
+    .unwrap();
     let r = h.run_in(&dir, &["run", "--", "/usr/bin/true"], "");
     assert_eq!(r.code, Some(125));
     assert!(r.err.contains("line 2"));
@@ -540,15 +675,38 @@ fn dangerous_names_are_refused() {
     let h = Home::new();
     h.init();
     let dir = env_project(&h);
-    for name in ["PATH", "NODE_OPTIONS", "DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "BASH_ENV", "PYTHONPATH"] {
-        h.run(&["edit", "myapp/dev", "--set", name, "--stdin"], "/tmp/evil").ok();
+    for name in [
+        "PATH",
+        "NODE_OPTIONS",
+        "DYLD_INSERT_LIBRARIES",
+        "LD_PRELOAD",
+        "BASH_ENV",
+        "PYTHONPATH",
+    ] {
+        h.run(
+            &["edit", "myapp/dev", "--set", name, "--stdin"],
+            "/tmp/evil",
+        )
+        .ok();
         let r = h.run_in(&dir, &["run", "--", "/usr/bin/true"], "y\n");
         assert_eq!(r.code, Some(125), "{name}");
-        assert!(r.err.contains(&format!("Refusing to set {name}")), "{}", r.err);
+        assert!(
+            r.err.contains(&format!("Refusing to set {name}")),
+            "{}",
+            r.err
+        );
         h.run(&["edit", "myapp/dev", "--unset", name], "").ok();
     }
-    h.run(&["edit", "myapp/dev", "--set", "NODE_OPTIONS", "--stdin"], "--no-warnings").ok();
-    let r = h.run_in(&dir, &["run", "--allow-dangerous-env", "--", "/usr/bin/env"], "y\n");
+    h.run(
+        &["edit", "myapp/dev", "--set", "NODE_OPTIONS", "--stdin"],
+        "--no-warnings",
+    )
+    .ok();
+    let r = h.run_in(
+        &dir,
+        &["run", "--allow-dangerous-env", "--", "/usr/bin/env"],
+        "y\n",
+    );
     r.ok();
     assert!(r.out.contains("NODE_OPTIONS=--no-warnings"));
 }
@@ -571,7 +729,10 @@ fn secrets_never_in_argv() {
             .spawn()
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(400));
-        let ps = Command::new("/bin/ps").args(["-axww", "-o", "pid=,args="]).output().unwrap();
+        let ps = Command::new("/bin/ps")
+            .args(["-axww", "-o", "pid=,args="])
+            .output()
+            .unwrap();
         let table = String::from_utf8_lossy(&ps.stdout);
         assert!(table.contains("sleep 1"), "the command is running");
         assert_no_secret(&table, "ps argv");
@@ -587,9 +748,17 @@ fn secrets_never_in_argv() {
         .spawn()
         .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(200));
-    let ps = Command::new("/bin/ps").args(["-ww", "-o", "args=", "-p", &child.id().to_string()]).output().unwrap();
+    let ps = Command::new("/bin/ps")
+        .args(["-ww", "-o", "args=", "-p", &child.id().to_string()])
+        .output()
+        .unwrap();
     assert!(String::from_utf8_lossy(&ps.stdout).contains("add token slow --stdin"));
-    child.stdin.take().unwrap().write_all(b"sk-test-4f9a8b7c6d5e").unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"sk-test-4f9a8b7c6d5e")
+        .unwrap();
     assert!(child.wait().unwrap().success());
 }
 
@@ -597,16 +766,28 @@ fn secrets_never_in_argv() {
 fn rekey_refuses_the_old_password_and_kit() {
     let h = Home::new();
     let old_kit = h.init();
-    h.run(&["add", "token", "openai", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    h.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
 
     // Wrong current password: nothing changes.
     let r = h.run(&["key", "passwd"], "wrong password\n");
     assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("Wrong password or damaged vault."), "{}", r.err);
+    assert!(
+        r.err.contains("Wrong password or damaged vault."),
+        "{}",
+        r.err
+    );
 
     let (r, new_kit) = h.with_kit(&["key", "passwd"], &format!("{PW}\n{PW2}\n{PW2}\n"));
     r.ok();
-    assert!(r.err.contains("Master password changed"), "{}", redact(&r.err));
+    assert!(
+        r.err.contains("Master password changed"),
+        "{}",
+        redact(&r.err)
+    );
     assert_ne!(new_kit, old_kit);
     assert_no_secret(&r.out, "key passwd stdout");
 
@@ -614,7 +795,11 @@ fn rekey_refuses_the_old_password_and_kit() {
     h.forget_touch_id();
     let r = h.run(&["ls"], &format!("{PW}\n"));
     assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("Wrong password or damaged vault."), "{}", r.err);
+    assert!(
+        r.err.contains("Wrong password or damaged vault."),
+        "{}",
+        r.err
+    );
     let r = h.run(&["ls"], &format!("{PW2}\n"));
     r.ok();
     assert!(r.out.contains("openai"));
@@ -623,23 +808,39 @@ fn rekey_refuses_the_old_password_and_kit() {
     // The old kit is refused, the new one passes the drill.
     let r = h.run(&["check", "--recovery"], &format!("{old_kit}\n"));
     assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("replaced by a newer Emergency Kit"), "{}", r.err);
-    h.run(&["check", "--recovery"], &format!("{new_kit}\n")).ok();
+    assert!(
+        r.err.contains("replaced by a newer Emergency Kit"),
+        "{}",
+        r.err
+    );
+    h.run(&["check", "--recovery"], &format!("{new_kit}\n"))
+        .ok();
 
     // A forgotten password: change it with the kit.
-    let (r, newest_kit) = h.with_kit(&["key", "rotate", "--yes"], &format!("\n{new_kit}\n{PW}\n{PW}\n"));
+    let (r, newest_kit) = h.with_kit(
+        &["key", "rotate", "--yes"],
+        &format!("\n{new_kit}\n{PW}\n{PW}\n"),
+    );
     r.ok();
     h.forget_touch_id();
     h.run(&["ls"], &format!("{PW}\n")).ok();
-    h.run(&["check", "--recovery"], &format!("{newest_kit}\n")).ok();
-    assert_eq!(h.run(&["get", "openai", "value"], "").out, "sk-test-4f9a8b7c6d5e");
+    h.run(&["check", "--recovery"], &format!("{newest_kit}\n"))
+        .ok();
+    assert_eq!(
+        h.run(&["get", "openai", "value"], "").out,
+        "sk-test-4f9a8b7c6d5e"
+    );
 }
 
 #[test]
 fn a_new_mac_opens_with_the_kit() {
     let a = Home::new();
     let kit = a.init();
-    a.run(&["add", "token", "openai", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    a.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
 
     // A second "Mac": only the vault tree is copied; no local state, no
     // device key.
@@ -648,7 +849,11 @@ fn a_new_mac_opens_with_the_kit() {
     let to = b.base().join("vaults").join(&id);
     std::fs::create_dir_all(to.parent().unwrap()).unwrap();
     let status = Command::new("/bin/cp")
-        .args(["-R", a.base().join("vaults").join(&id).to_str().unwrap(), to.to_str().unwrap()])
+        .args([
+            "-R",
+            a.base().join("vaults").join(&id).to_str().unwrap(),
+            to.to_str().unwrap(),
+        ])
         .status()
         .unwrap();
     assert!(status.success());
@@ -660,9 +865,16 @@ fn a_new_mac_opens_with_the_kit() {
     let r = b.run(&["ls"], &format!("{kit}\n"));
     r.ok();
     assert!(r.out.contains("openai"));
-    assert!(r.err.contains("could not be checked for rollback"), "{}", r.err);
+    assert!(
+        r.err.contains("could not be checked for rollback"),
+        "{}",
+        r.err
+    );
     // Afterwards it is an ordinary device: Touch ID, then the password.
-    assert_eq!(b.run(&["get", "openai", "value"], "").out, "sk-test-4f9a8b7c6d5e");
+    assert_eq!(
+        b.run(&["get", "openai", "value"], "").out,
+        "sk-test-4f9a8b7c6d5e"
+    );
     b.forget_touch_id();
     b.run(&["ls"], &format!("{PW}\n")).ok();
     b.run(&["add", "token", "second", "--stdin"], "x").ok();
@@ -671,7 +883,11 @@ fn a_new_mac_opens_with_the_kit() {
     let c = Home::new();
     std::fs::create_dir_all(c.base().join("vaults")).unwrap();
     Command::new("/bin/cp")
-        .args(["-R", a.base().join("vaults").join(&id).to_str().unwrap(), c.base().join("vaults").join(&id).to_str().unwrap()])
+        .args([
+            "-R",
+            a.base().join("vaults").join(&id).to_str().unwrap(),
+            c.base().join("vaults").join(&id).to_str().unwrap(),
+        ])
         .status()
         .unwrap();
     let mut typo = kit.clone().into_bytes();
@@ -692,7 +908,9 @@ fn kit_must_be_typed_back() {
     let r = h.run(&["ls"], "");
     assert!(r.err.contains("bur init"), "{}", r.err);
     // Mismatched passwords are asked again; then it works.
-    h.with_kit(&["init"], &format!("{PW}\nother\n{PW}\n{PW}\n")).0.ok();
+    h.with_kit(&["init"], &format!("{PW}\nother\n{PW}\n{PW}\n"))
+        .0
+        .ok();
 }
 
 /// Every file below `dir`, recursively (links not followed).
@@ -716,7 +934,11 @@ fn files_below(dir: &Path) -> Vec<PathBuf> {
 fn backup_check_and_restore_on_a_new_mac() {
     let a = Home::new();
     let kit = a.init();
-    a.run(&["add", "token", "openai", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    a.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
     let dir = a.root.join("usb");
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap();
@@ -733,7 +955,14 @@ fn backup_check_and_restore_on_a_new_mac() {
     for f in &copied {
         let name = f.file_name().unwrap().to_str().unwrap();
         assert!(
-            !["secret_key.sealed", "se_slot", "hwm", "device_id", "pending"].contains(&name),
+            ![
+                "secret_key.sealed",
+                "se_slot",
+                "hwm",
+                "device_id",
+                "pending"
+            ]
+            .contains(&name),
             "{f:?}"
         );
     }
@@ -767,7 +996,10 @@ fn backup_check_and_restore_on_a_new_mac() {
     r.ok();
     assert!(r.err.contains("Restored the vault"), "{}", r.err);
     assert_no_secret(&r.out, "restore stdout");
-    assert_eq!(b.run(&["get", "openai", "value"], "").out, "sk-test-4f9a8b7c6d5e");
+    assert_eq!(
+        b.run(&["get", "openai", "value"], "").out,
+        "sk-test-4f9a8b7c6d5e"
+    );
     let r = b.run(&["restore", d], "");
     assert_eq!(r.code, Some(1));
     assert!(r.err.contains("already has a vault"), "{}", r.err);
@@ -787,10 +1019,15 @@ fn backup_check_and_restore_on_a_new_mac() {
 fn restore_accept_older_after_a_missing_revision() {
     let h = Home::new();
     h.init();
-    h.run(&["add", "token", "first", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    h.run(
+        &["add", "token", "first", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
     let objects = h.base().join("vaults").join(h.vault_id()).join("objects");
     let before = files_below(&objects);
-    h.run(&["add", "token", "second", "--stdin"], "hunter2-fake-pass").ok();
+    h.run(&["add", "token", "second", "--stdin"], "hunter2-fake-pass")
+        .ok();
     let new: Vec<PathBuf> = files_below(&objects)
         .into_iter()
         .filter(|f| !before.contains(f))
@@ -809,21 +1046,38 @@ fn restore_accept_older_after_a_missing_revision() {
     // Declining changes nothing.
     let r = h.run(&["restore", "--accept-older"], &format!("{PW}\nn\n"));
     assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("Nothing was restored."), "{}", redact(&r.err));
+    assert!(
+        r.err.contains("Nothing was restored."),
+        "{}",
+        redact(&r.err)
+    );
     // A wrong password three times: nothing either.
     let r = h.run(&["restore", "--accept-older"], "x\ny\nz\n");
     assert_eq!(r.code, Some(1));
-    assert!(r.err.contains("Wrong password or damaged vault."), "{}", r.err);
+    assert!(
+        r.err.contains("Wrong password or damaged vault."),
+        "{}",
+        r.err
+    );
 
     let r = h.run(&["restore", "--accept-older"], &format!("{PW}\ny\n"));
     r.ok();
     assert_no_secret(&r.err, "restore stderr");
     assert!(r.err.contains("Touch ID is not enough"), "{}", r.err);
-    assert!(r.err.contains("This goes back to the vault as it was saved on"), "{}", r.err);
+    assert!(
+        r.err
+            .contains("This goes back to the vault as it was saved on"),
+        "{}",
+        r.err
+    );
     assert!(r.err.contains("moved to"), "{}", r.err);
     let r = h.run(&["ls"], "");
     r.ok();
-    assert!(r.out.contains("first") && !r.out.contains("second"), "{}", r.out);
+    assert!(
+        r.out.contains("first") && !r.out.contains("second"),
+        "{}",
+        r.out
+    );
     h.run(&["check"], "").ok();
     let r = h.run(&["restore", "--accept-older"], &format!("{PW}\n"));
     assert_eq!(r.code, Some(1));
@@ -835,7 +1089,11 @@ fn export_plain_writes_json_for_the_user_only() {
     use std::os::unix::fs::PermissionsExt;
     let h = Home::new();
     h.init();
-    h.run(&["add", "token", "openai", "--stdin"], "sk-test-4f9a8b7c6d5e").ok();
+    h.run(
+        &["add", "token", "openai", "--stdin"],
+        "sk-test-4f9a8b7c6d5e",
+    )
+    .ok();
     let id = h.vault_id();
     let short = &id[..8];
     let out = h.root.join("out.json");
@@ -870,7 +1128,10 @@ fn export_plain_writes_json_for_the_user_only() {
     assert!(r.err.contains("already exists"), "{}", r.err);
     let link = h.root.join("link.json");
     std::os::unix::fs::symlink(h.root.join("target.json"), &link).unwrap();
-    let r = h.run(&["export", "--plain", link.to_str().unwrap()], &format!("{short}\n{PW}\n"));
+    let r = h.run(
+        &["export", "--plain", link.to_str().unwrap()],
+        &format!("{short}\n{PW}\n"),
+    );
     assert_eq!(r.code, Some(1));
     assert!(!h.root.join("target.json").exists());
     std::fs::remove_file(&out).unwrap();

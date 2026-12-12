@@ -817,7 +817,10 @@ fn move_new_moves_directories(fx: &impl Fixture) {
         s.move_new(&p("other"), &p("v/empty")),
         Ok(PutOutcome::AlreadyExists)
     );
-    assert_eq!(s.move_new(&p("other"), &p("v/in")), Ok(PutOutcome::AlreadyExists));
+    assert_eq!(
+        s.move_new(&p("other"), &p("v/in")),
+        Ok(PutOutcome::AlreadyExists)
+    );
     assert_eq!(s.read(&p("other/x"), BIG).unwrap(), b"x");
     assert_eq!(s.list(&p("v/empty")).unwrap(), Vec::<String>::new());
 }

@@ -135,7 +135,9 @@ impl fmt::Debug for Value {
             }
             Value::Map(m) => {
                 write!(f, "Map(len={}) ", m.len())?;
-                f.debug_map().entries(m.iter().map(|(k, v)| (k, v))).finish()
+                f.debug_map()
+                    .entries(m.iter().map(|(k, v)| (k, v)))
+                    .finish()
             }
         }
     }
@@ -287,7 +289,8 @@ impl<'a> Decoder<'a> {
             5 => {
                 let n = self.length(ai)?;
                 // Each pair needs at least two bytes; cap the preallocation.
-                let mut pairs: Vec<(Value, Value)> = Vec::with_capacity(n.min(self.remaining() / 2).min(PREALLOC_CAP));
+                let mut pairs: Vec<(Value, Value)> =
+                    Vec::with_capacity(n.min(self.remaining() / 2).min(PREALLOC_CAP));
                 let mut prev: Option<&'a [u8]> = None;
                 for _ in 0..n {
                     if level + 1 > MAX_DEPTH {
@@ -476,7 +479,18 @@ mod tests {
         assert_eq!(ok("62225c"), t("\"\\"));
         assert_eq!(ok("62c3bc"), t("\u{fc}"));
         assert_eq!(ok("63e6b0b4"), t("\u{6c34}"));
-        for h in ["f4", "f5", "40", "4401020304", "60", "6161", "6449455446", "62225c", "62c3bc", "63e6b0b4"] {
+        for h in [
+            "f4",
+            "f5",
+            "40",
+            "4401020304",
+            "60",
+            "6161",
+            "6449455446",
+            "62225c",
+            "62c3bc",
+            "63e6b0b4",
+        ] {
             rt(h);
         }
     }
@@ -487,23 +501,47 @@ mod tests {
         assert_eq!(ok("83010203"), Value::Array(vec![u(1), u(2), u(3)]));
         assert_eq!(
             ok("8301820203820405"),
-            Value::Array(vec![u(1), Value::Array(vec![u(2), u(3)]), Value::Array(vec![u(4), u(5)])])
+            Value::Array(vec![
+                u(1),
+                Value::Array(vec![u(2), u(3)]),
+                Value::Array(vec![u(4), u(5)])
+            ])
         );
-        let a25 = format!("9819{}", (1..=25u64).map(|i| hex::encode(encode(&u(i)).unwrap())).collect::<String>());
+        let a25 = format!(
+            "9819{}",
+            (1..=25u64)
+                .map(|i| hex::encode(encode(&u(i)).unwrap()))
+                .collect::<String>()
+        );
         let v = ok(&a25);
         assert_eq!(v.as_array().unwrap().len(), 25);
         rt(&a25);
         assert_eq!(ok("a0"), Value::Map(vec![]));
-        assert_eq!(ok("a201020304"), Value::Map(vec![(u(1), u(2)), (u(3), u(4))]));
+        assert_eq!(
+            ok("a201020304"),
+            Value::Map(vec![(u(1), u(2)), (u(3), u(4))])
+        );
         let m = ok("a26161016162820203");
         assert_eq!(m.get("a"), Some(&u(1)));
         assert_eq!(m.get("b"), Some(&Value::Array(vec![u(2), u(3)])));
         assert_eq!(m.get("c"), None);
         let v = ok("826161a161626163");
-        assert_eq!(v.as_array().unwrap()[1].get("b").unwrap().as_text(), Some("c"));
+        assert_eq!(
+            v.as_array().unwrap()[1].get("b").unwrap().as_text(),
+            Some("c")
+        );
         let m5 = ok("a56161614161626142616361436164614461656145");
         assert_eq!(m5.as_map().unwrap().len(), 5);
-        for h in ["80", "83010203", "8301820203820405", "a0", "a201020304", "a26161016162820203", "826161a161626163", "a56161614161626142616361436164614461656145"] {
+        for h in [
+            "80",
+            "83010203",
+            "8301820203820405",
+            "a0",
+            "a201020304",
+            "a26161016162820203",
+            "826161a161626163",
+            "a56161614161626142616361436164614461656145",
+        ] {
             rt(h);
         }
     }
@@ -553,7 +591,17 @@ mod tests {
 
     #[test]
     fn rejects_indefinite_lengths() {
-        for h in ["1f", "5fff", "5f4101ff", "7fff", "7f6161ff", "9fff", "9f01ff", "bfff", "bf6161 01ff"] {
+        for h in [
+            "1f",
+            "5fff",
+            "5f4101ff",
+            "7fff",
+            "7f6161ff",
+            "9fff",
+            "9f01ff",
+            "bfff",
+            "bf6161 01ff",
+        ] {
             let h = h.replace(' ', "");
             assert_eq!(dec(&h), Err(Error::IndefiniteLength), "{h}");
         }
@@ -562,14 +610,31 @@ mod tests {
     #[test]
     fn rejects_non_shortest_integers() {
         for h in [
-            "1800", "1817", "190000", "1900ff", "1900 17", "1a00000000", "1a0000ffff", "1a00000100",
-            "1b0000000000000000", "1b00000000ffffffff", "1b0000000000000100",
+            "1800",
+            "1817",
+            "190000",
+            "1900ff",
+            "1900 17",
+            "1a00000000",
+            "1a0000ffff",
+            "1a00000100",
+            "1b0000000000000000",
+            "1b00000000ffffffff",
+            "1b0000000000000100",
         ] {
             let h = h.replace(' ', "");
             assert_eq!(dec(&h), Err(Error::NonShortestForm), "{h}");
         }
         // Boundaries that ARE shortest.
-        for h in ["1818", "18ff", "190100", "19ffff", "1a00010000", "1affffffff", "1b0000000100000000"] {
+        for h in [
+            "1818",
+            "18ff",
+            "190100",
+            "19ffff",
+            "1a00010000",
+            "1affffffff",
+            "1b0000000100000000",
+        ] {
             assert!(dec(h).is_ok(), "{h}");
         }
     }
@@ -589,7 +654,11 @@ mod tests {
                 vec![m | 27, 0, 0, 0, 0, 255, 255, 255, 255],
             ];
             for c in cases {
-                assert_eq!(decode(&c), Err(Error::NonShortestForm), "major {major} {c:?}");
+                assert_eq!(
+                    decode(&c),
+                    Err(Error::NonShortestForm),
+                    "major {major} {c:?}"
+                );
             }
         }
     }
@@ -601,17 +670,30 @@ mod tests {
         // unsorted ints
         assert_eq!(dec("a203040102"), Err(Error::UnsortedKeys));
         // longer encoded key before shorter ("aa" 62.. vs "b" 61..)
-        assert_eq!(dec("a2626161016162 02".replace(' ', "").as_str()), Err(Error::UnsortedKeys));
+        assert_eq!(
+            dec("a2626161016162 02".replace(' ', "").as_str()),
+            Err(Error::UnsortedKeys)
+        );
         // duplicates
         assert_eq!(dec("a2616101616102"), Err(Error::DuplicateKey));
         assert_eq!(dec("a201020103"), Err(Error::DuplicateKey));
         // bad key types
-        for h in ["a1f401", "a1800 1".replace(' ', "").as_str(), "a1a00001", "a1f50 1".replace(' ', "").as_str(), "a12001", "a1c00001"] {
+        for h in [
+            "a1f401",
+            "a1800 1".replace(' ', "").as_str(),
+            "a1a00001",
+            "a1f50 1".replace(' ', "").as_str(),
+            "a12001",
+            "a1c00001",
+        ] {
             assert_eq!(dec(h), Err(Error::BadKeyType), "{h}");
         }
         // mixed key types sort by encoding: uint(0x00) < bytes(0x41) < text(0x61)
         assert!(dec("a3 00 00 4100 00 6161 00".replace(' ', "").as_str()).is_ok());
-        assert_eq!(dec("a2 6161 00 00 00".replace(' ', "").as_str()), Err(Error::UnsortedKeys));
+        assert_eq!(
+            dec("a2 6161 00 00 00".replace(' ', "").as_str()),
+            Err(Error::UnsortedKeys)
+        );
         // missing value
         assert_eq!(dec("a16161"), Err(Error::Truncated));
     }
@@ -664,7 +746,14 @@ mod tests {
 
     #[test]
     fn rejects_invalid_utf8() {
-        for h in ["61ff", "62c328", "63e0 80 80", "62c080", "63eda080", "64f4908080"] {
+        for h in [
+            "61ff",
+            "62c328",
+            "63e0 80 80",
+            "62c080",
+            "63eda080",
+            "64f4908080",
+        ] {
             let h = h.replace(' ', "");
             assert_eq!(dec(&h), Err(Error::InvalidUtf8), "{h}");
         }
@@ -684,7 +773,15 @@ mod tests {
     fn rejects_every_truncation() {
         let v = Value::Map(vec![
             (t("a"), u(70000)),
-            (t("bb"), Value::Array(vec![Value::Bytes(vec![9; 30]), t("hello"), Value::Bool(true), u(1 << 40)])),
+            (
+                t("bb"),
+                Value::Array(vec![
+                    Value::Bytes(vec![9; 30]),
+                    t("hello"),
+                    Value::Bool(true),
+                    u(1 << 40),
+                ]),
+            ),
         ]);
         let enc = encode(&v).unwrap();
         assert_eq!(decode(&enc).unwrap(), v);
@@ -709,7 +806,11 @@ mod tests {
             // length equal to remaining + 1
             cases.push(vec![m | 3, 1, 2]);
             for c in cases {
-                assert_eq!(decode(&c), Err(Error::LengthExceedsInput), "major {major} {c:?}");
+                assert_eq!(
+                    decode(&c),
+                    Err(Error::LengthExceedsInput),
+                    "major {major} {c:?}"
+                );
             }
         }
         // array of n needs n bytes: 3 items declared, 2 bytes present
@@ -727,12 +828,22 @@ mod tests {
         let bad = Value::Map(vec![(Value::Array(vec![]), u(1))]);
         assert_eq!(encode(&bad), Err(Error::BadKeyType));
         // sorts
-        let m = Value::Map(vec![(t("b"), u(1)), (t("a"), u(2)), (u(5), u(3)), (Value::Bytes(vec![]), u(4))]);
+        let m = Value::Map(vec![
+            (t("b"), u(1)),
+            (t("a"), u(2)),
+            (u(5), u(3)),
+            (Value::Bytes(vec![]), u(4)),
+        ]);
         let enc = encode(&m).unwrap();
         let back = decode(&enc).unwrap();
         assert_eq!(
             back,
-            Value::Map(vec![(u(5), u(3)), (Value::Bytes(vec![]), u(4)), (t("a"), u(2)), (t("b"), u(1))])
+            Value::Map(vec![
+                (u(5), u(3)),
+                (Value::Bytes(vec![]), u(4)),
+                (t("a"), u(2)),
+                (t("b"), u(1))
+            ])
         );
         assert_eq!(encode(&back).unwrap(), enc);
     }
@@ -743,13 +854,23 @@ mod tests {
         let v = Value::Map(vec![
             (t("pw"), t("hunter2")),
             (t("key"), Value::Bytes(marker.to_vec())),
-            (t("nested"), Value::Array(vec![t("hunter2"), Value::Bytes(marker.to_vec())])),
+            (
+                t("nested"),
+                Value::Array(vec![t("hunter2"), Value::Bytes(marker.to_vec())]),
+            ),
         ]);
         for s in [format!("{v:?}"), format!("{v:#?}")] {
             assert!(!s.contains("hunter2"));
             assert!(!s.contains("pw"));
             assert!(!s.contains("nested"));
-            for pat in ["deadbeef", "DEADBEEF", "222, 173", "0xde", "[222", "3735928559"] {
+            for pat in [
+                "deadbeef",
+                "DEADBEEF",
+                "222, 173",
+                "0xde",
+                "[222",
+                "3735928559",
+            ] {
                 assert!(!s.contains(pat), "{pat}");
             }
             assert!(s.contains("len=7"));
@@ -768,8 +889,19 @@ mod tests {
     fn arb_scalar() -> impl Strategy<Value = Value> {
         prop_oneof![
             any::<u64>().prop_map(Value::Uint),
-            prop_oneof![Just(0u64), Just(23), Just(24), Just(255), Just(256), Just(65535), Just(65536), Just(u32::MAX as u64), Just(u32::MAX as u64 + 1), Just(u64::MAX)]
-                .prop_map(Value::Uint),
+            prop_oneof![
+                Just(0u64),
+                Just(23),
+                Just(24),
+                Just(255),
+                Just(256),
+                Just(65535),
+                Just(65536),
+                Just(u32::MAX as u64),
+                Just(u32::MAX as u64 + 1),
+                Just(u64::MAX)
+            ]
+            .prop_map(Value::Uint),
             proptest::collection::vec(any::<u8>(), 0..40).prop_map(Value::Bytes),
             proptest::collection::vec(any::<u8>(), 256..300).prop_map(Value::Bytes),
             ".{0,20}".prop_map(Value::Text),
@@ -787,8 +919,10 @@ mod tests {
     }
 
     fn canon(pairs: Vec<(Value, Value)>) -> Value {
-        let mut keyed: Vec<(Vec<u8>, (Value, Value))> =
-            pairs.into_iter().map(|(k, v)| (encode(&k).unwrap(), (k, v))).collect();
+        let mut keyed: Vec<(Vec<u8>, (Value, Value))> = pairs
+            .into_iter()
+            .map(|(k, v)| (encode(&k).unwrap(), (k, v)))
+            .collect();
         keyed.sort_by(|a, b| a.0.cmp(&b.0));
         keyed.dedup_by(|a, b| a.0 == b.0);
         Value::Map(keyed.into_iter().map(|(_, p)| p).collect())

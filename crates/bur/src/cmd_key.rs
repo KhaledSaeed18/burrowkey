@@ -47,7 +47,11 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     }
     let sub = match a.pos.as_slice() {
         [s] if matches!(s.as_str(), "passwd" | "kit" | "rotate") => s.as_str(),
-        _ => return Err(CliError::usage("Usage: bur key passwd|kit|rotate. See `bur key --help`.")),
+        _ => {
+            return Err(CliError::usage(
+                "Usage: bur key passwd|kit|rotate. See `bur key --help`.",
+            ))
+        }
     };
     let keep_kit = a.has("keep-kit");
     if keep_kit && sub != "passwd" {
@@ -61,7 +65,9 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let mut p = Prompter::new();
     if sub == "rotate" && !a.has("yes") {
         if !term::interactive_available() {
-            return Err(CliError::usage("Add --yes to rotate without a terminal to confirm on."));
+            return Err(CliError::usage(
+                "Add --yes to rotate without a terminal to confirm on.",
+            ));
         }
         if !p.confirm("Change the master password and issue a new Emergency Kit?")? {
             return Err(CliError::cancelled());

@@ -127,7 +127,11 @@ fn dispatch(argv: &[OsString]) -> Result<u8> {
         "-V" | "--version" | "version" => {
             println!(
                 "bur {VERSION}{}",
-                if device::INSECURE_BUILD { " (INSECURE TEST BUILD)" } else { "" }
+                if device::INSECURE_BUILD {
+                    " (INSECURE TEST BUILD)"
+                } else {
+                    ""
+                }
             );
             Ok(EXIT_OK)
         }

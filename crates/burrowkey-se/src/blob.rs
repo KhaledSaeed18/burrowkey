@@ -222,8 +222,11 @@ pub(crate) fn seal(
     blob.extend_from_slice(&header);
     blob.extend_from_slice(plaintext);
     let (aad, body) = blob.split_at_mut(header_len);
-    let tag = derive_key(secret, class, se_pub, eph_pub)
-        .encrypt_inout_detached(nonce.into(), aad, body.into());
+    let tag = derive_key(secret, class, se_pub, eph_pub).encrypt_inout_detached(
+        nonce.into(),
+        aad,
+        body.into(),
+    );
     match tag {
         Ok(tag) => {
             blob.extend_from_slice(&tag);

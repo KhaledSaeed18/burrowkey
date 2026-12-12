@@ -54,13 +54,20 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     match (a.has("hashes"), a.pos.as_slice()) {
         (true, [dir]) => return check_backup(dir),
         (_, []) => {}
-        (true, _) => return Err(CliError::usage("`bur check --hashes` takes at most one folder.")),
+        (true, _) => {
+            return Err(CliError::usage(
+                "`bur check --hashes` takes at most one folder.",
+            ))
+        }
         (false, _) => return Err(CliError::usage("`bur check` takes no arguments.")),
     }
     let ctx: Ctx<D> = session::load(sealer)?;
     if a.has("hashes") {
         let r = ctx.parts.verify_hashes()?;
-        println!("Vault:        {}", ctx.paths.vault_tree(&ctx.parts.vault_id).display());
+        println!(
+            "Vault:        {}",
+            ctx.paths.vault_tree(&ctx.parts.vault_id).display()
+        );
         return finish_keyless(&r, "the vault");
     }
     let mut p = Prompter::new();
@@ -79,16 +86,37 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let live = entries.iter().filter(|e| !e.is_deleted()).count();
     let conflicts = entries.iter().filter(|e| e.has_conflict()).count();
     let r = v.verify()?;
-    println!("Vault:        {}", ctx.paths.vault_tree(&v.vault_id()).display());
-    println!("This Mac:     {}", ctx.paths.local_tree(&v.vault_id()).display());
+    println!(
+        "Vault:        {}",
+        ctx.paths.vault_tree(&v.vault_id()).display()
+    );
+    println!(
+        "This Mac:     {}",
+        ctx.paths.local_tree(&v.vault_id()).display()
+    );
     println!("Items:        {live} ({} deleted)", entries.len() - live);
     println!("Saved states: {} checked", r.manifests);
     println!("Revisions:    {}", r.revisions);
-    println!("Credentials:  epoch {}, kit issued in epoch {}", v.epoch(), v.kit_epoch());
-    println!("Touch ID:     {}", if touch_id { "set up" } else { "not set up (the master password is used)" });
+    println!(
+        "Credentials:  epoch {}, kit issued in epoch {}",
+        v.epoch(),
+        v.kit_epoch()
+    );
+    println!(
+        "Touch ID:     {}",
+        if touch_id {
+            "set up"
+        } else {
+            "not set up (the master password is used)"
+        }
+    );
     println!(
         "Mode:         {}",
-        if v.mode() == Mode::ReadOnly { "read-only (another device's history diverged)" } else { "read-write" }
+        if v.mode() == Mode::ReadOnly {
+            "read-only (another device's history diverged)"
+        } else {
+            "read-write"
+        }
     );
     if conflicts > 0 {
         println!("Conflicts:    {conflicts} item(s) with concurrent versions; `bur edit` keeps the newest");
@@ -109,7 +137,8 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let current = r.problems.iter().any(|p| {
         matches!(
             p,
-            Problem::MissingObject { current: true, .. } | Problem::DamagedObject { current: true, .. }
+            Problem::MissingObject { current: true, .. }
+                | Problem::DamagedObject { current: true, .. }
         )
     });
     Err(CliError::fail(if current {
@@ -159,7 +188,10 @@ fn check_backup(dir: &str) -> Result<u8> {
 
 fn finish_keyless(r: &VerifyReport, what: &str) -> Result<u8> {
     println!("Headers:      {}", r.headers);
-    println!("Saved states: {} (names only; their contents need the key)", r.manifests);
+    println!(
+        "Saved states: {} (names only; their contents need the key)",
+        r.manifests
+    );
     println!("Objects:      {}", r.objects);
     print_extras(r);
     if r.is_intact() {
@@ -170,7 +202,9 @@ fn finish_keyless(r: &VerifyReport, what: &str) -> Result<u8> {
     for problem in &r.problems {
         println!("  {}", problem_line(problem, &HashMap::new()));
     }
-    Err(CliError::fail(format!("Some files of {what} are damaged or missing.")))
+    Err(CliError::fail(format!(
+        "Some files of {what} are damaged or missing."
+    )))
 }
 
 fn print_extras(r: &VerifyReport) {
@@ -187,7 +221,10 @@ fn print_extras(r: &VerifyReport) {
         );
     }
     if r.quarantined > 0 {
-        println!("Set aside:    {} file(s) in quarantine/ by a restore", r.quarantined);
+        println!(
+            "Set aside:    {} file(s) in quarantine/ by a restore",
+            r.quarantined
+        );
     }
 }
 
@@ -198,7 +235,13 @@ fn problem_line(p: &Problem, names: &HashMap<ItemId, String>) -> String {
             .cloned()
             .unwrap_or_else(|| format!("item {}", &id.to_hex()[..8]))
     };
-    let when = |current: bool| if current { "" } else { " (an older saved state)" };
+    let when = |current: bool| {
+        if current {
+            ""
+        } else {
+            " (an older saved state)"
+        }
+    };
     match p {
         Problem::DamagedHeader { file } => {
             format!("headers/{file}: damaged, or not this vault's header")
@@ -206,8 +249,12 @@ fn problem_line(p: &Problem, names: &HashMap<ItemId, String>) -> String {
         Problem::MissingHeaderCopy { file } => {
             format!("headers/{file}: missing (one of the header's two copies)")
         }
-        Problem::DamagedObjectFile { path } => format!("{path}: its content does not match its name"),
-        Problem::MisnamedManifest { path } => format!("{path}: its content does not match its name"),
+        Problem::DamagedObjectFile { path } => {
+            format!("{path}: its content does not match its name")
+        }
+        Problem::MisnamedManifest { path } => {
+            format!("{path}: its content does not match its name")
+        }
         Problem::UnauthenticManifest { path } => {
             format!("{path}: does not authenticate (damaged, or not written with this vault's key)")
         }

@@ -21,7 +21,9 @@ pub struct Var {
 }
 
 fn err(file: &str, line: usize, what: &str) -> CliError {
-    CliError::fail(format!("{file}, line {line}: {what}. Nothing was imported."))
+    CliError::fail(format!(
+        "{file}, line {line}: {what}. Nothing was imported."
+    ))
 }
 
 pub struct Parsed {
@@ -72,11 +74,17 @@ pub fn parse(text: &str, file: &str) -> Result<Parsed> {
                 };
                 let after = body[close + 1..].trim();
                 if !(after.is_empty() || after.starts_with('#')) {
-                    return Err(err(file, line_no, "unexpected text after the closing quote"));
+                    return Err(err(
+                        file,
+                        line_no,
+                        "unexpected text after the closing quote",
+                    ));
                 }
                 let inner = &body[..close];
                 if q == '"' {
-                    unescape(inner).ok_or_else(|| err(file, line_no, "unsupported escape in a double-quoted value"))?
+                    unescape(inner).ok_or_else(|| {
+                        err(file, line_no, "unsupported escape in a double-quoted value")
+                    })?
                 } else {
                     Zeroizing::new(inner.to_owned())
                 }
@@ -193,7 +201,10 @@ mod tests {
         assert_eq!(get(&p, "SINGLE"), "it is $literal # not a comment");
         assert_eq!(get(&p, "DOUBLE"), "line1\nline2 \"q\" $HOME");
         assert_eq!(get(&p, "EMPTY"), "");
-        assert_eq!(get(&p, "MULTI"), "-----BEGIN KEY-----\nabc\n-----END KEY-----");
+        assert_eq!(
+            get(&p, "MULTI"),
+            "-----BEGIN KEY-----\nabc\n-----END KEY-----"
+        );
         assert_eq!(get(&p, "BACK"), "x'y");
         assert_eq!(get(&p, "CRLF"), "v");
         assert_eq!(p.vars.len(), 10);
@@ -217,7 +228,9 @@ mod tests {
             ("A=\"secret-value\" trailing\n", 1),
             ("A=\"bad \\q escape secret-value\"\n", 1),
         ] {
-            let e = parse(text, ".env").err().unwrap_or_else(|| panic!("{text:?}"));
+            let e = parse(text, ".env")
+                .err()
+                .unwrap_or_else(|| panic!("{text:?}"));
             assert!(e.msg.contains(&format!("line {line}")), "{}", e.msg);
             assert!(!e.msg.contains("secret-value"), "{}", e.msg);
         }

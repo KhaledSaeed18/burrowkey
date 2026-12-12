@@ -333,7 +333,10 @@ fn side_matches(sc: &Scenario, world: &SimWorld, e: &Expect) -> bool {
             kit,
             error,
         } => {
-            try_open(sc, world, Unlock::Password(password)).err().as_ref() == Some(error)
+            try_open(sc, world, Unlock::Password(password))
+                .err()
+                .as_ref()
+                == Some(error)
                 && try_open(sc, world, Unlock::KitCode(kit)).err().as_ref() == Some(error)
         }
     }
@@ -1118,7 +1121,9 @@ fn crashed(
 ) -> (SimWorld, Run) {
     let w = s.world.fork();
     let start = Mutex::new(0);
-    op(&parts(&w, &s.sealer), &|| *start.lock().unwrap() = w.steps());
+    op(&parts(&w, &s.sealer), &|| {
+        *start.lock().unwrap() = w.steps()
+    });
     let n = w.steps() - *start.lock().unwrap();
     let mut ks: Vec<u64> = (1..=n + 5).collect();
     if from_end {

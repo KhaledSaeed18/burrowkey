@@ -39,7 +39,11 @@ pub struct SeError {
 
 impl SeError {
     fn new(kind: SealError, reason: Reason) -> Self {
-        SeError { kind, reason, os: None }
+        SeError {
+            kind,
+            reason,
+            os: None,
+        }
     }
 
     fn from_failure(kind: SealError, f: Failure) -> Self {
@@ -89,7 +93,9 @@ pub(crate) fn open_kind(status: Status, class: Class) -> SealError {
         }
         BiometryNotAvailable | BiometryNotEnrolled | BiometryLockout => SealError::Cancelled,
         PasscodeNotSet if biometry => SealError::KeyUnavailable,
-        PasscodeNotSet | InvalidContext | BufferTooSmall | Timeout | Other | Ok => SealError::Failed,
+        PasscodeNotSet | InvalidContext | BufferTooSmall | Timeout | Other | Ok => {
+            SealError::Failed
+        }
     }
 }
 
@@ -99,7 +105,8 @@ pub(crate) fn open_kind(status: Status, class: Class) -> SealError {
 /// good on this hardware.
 pub(crate) fn probe_shows_key(f: &Failure) -> bool {
     f.status == Status::AuthRequired
-        || f.os.is_some_and(|os| os.domain == OsDomain::LocalAuthentication)
+        || f.os
+            .is_some_and(|os| os.domain == OsDomain::LocalAuthentication)
 }
 
 /// The Secure Enclave [`DeviceSealer`].
@@ -189,7 +196,8 @@ impl SecureEnclaveSealer {
             _ => Vec::new(),
         };
         let parts = ffi::seal(class.byte()).map_err(failed)?;
-        let nonce = keys::random_nonce().map_err(|_| SeError::new(SealError::Failed, Reason::Random))?;
+        let nonce =
+            keys::random_nonce().map_err(|_| SeError::new(SealError::Failed, Reason::Random))?;
         let header = blob::header(class, &bio_state, &parts.rep, &parts.eph_pub, &nonce)
             .ok_or(SeError::new(SealError::Failed, Reason::Malformed))?;
         blob::seal(
@@ -232,7 +240,10 @@ impl SecureEnclaveSealer {
             match ffi::biometry_state() {
                 Ok(now) if now == p.bio_state => {}
                 Ok(_) => {
-                    return Err(SeError::new(SealError::KeyUnavailable, Reason::BiometryChanged))
+                    return Err(SeError::new(
+                        SealError::KeyUnavailable,
+                        Reason::BiometryChanged,
+                    ))
                 }
                 Err(f) => return Err(SeError::from_failure(open_kind(f.status, p.class), f)),
             }

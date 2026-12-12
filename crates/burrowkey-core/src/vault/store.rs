@@ -21,9 +21,7 @@ use crate::envelope::{
 use crate::fs::{FsError, PutOutcome, RelPath, Storage};
 use crate::header::{parse_header_file_name, Header, HEADER_LEN};
 use crate::keys::{self, Kcv, ManifestRoot, ObjectRoot, Policy, VaultKey};
-use crate::record::{
-    DeviceId, Entry, Hash32, ItemId, ManifestBody, Record, RevId, VersionVector,
-};
+use crate::record::{DeviceId, Entry, Hash32, ItemId, ManifestBody, Record, RevId, VersionVector};
 
 use super::error::{ObjectCheck, VaultError};
 use super::VaultId;
@@ -144,9 +142,7 @@ pub(super) fn manifest_path(device: &DeviceId, epoch: u32, gen: u64) -> String {
     )
 }
 
-pub(super) fn not_found_as_none(
-    r: Result<Vec<u8>, FsError>,
-) -> Result<Option<Vec<u8>>, FsError> {
+pub(super) fn not_found_as_none(r: Result<Vec<u8>, FsError>) -> Result<Option<Vec<u8>>, FsError> {
     match r {
         Ok(b) => Ok(Some(b)),
         Err(FsError::NotFound) | Err(FsError::TooLarge { .. }) => Ok(None),
@@ -665,8 +661,14 @@ impl ObjectChecks {
     ) -> Result<Vec<(ItemId, RevId, Hash32, ObjectFault)>, VaultError> {
         let mut out = Vec::new();
         for entry in body.entries() {
-            let heads = entry.heads.iter().map(|h| (h.rev_id, h.object_hash, Some(h)));
-            let history = entry.history.iter().map(|h| (h.rev_id, h.object_hash, None));
+            let heads = entry
+                .heads
+                .iter()
+                .map(|h| (h.rev_id, h.object_hash, Some(h)));
+            let history = entry
+                .history
+                .iter()
+                .map(|h| (h.rev_id, h.object_hash, None));
             for (rev_id, hash, head) in heads.chain(history) {
                 let summary = match self.cache.get(&hash) {
                     Some(r) => r,

@@ -163,15 +163,24 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
         return Ok(0);
     }
     if !a.pos.is_empty() || a.rest.is_empty() {
-        return Err(CliError::usage("Name the command to run: `bur run -- COMMAND [ARGS...]`."));
+        return Err(CliError::usage(
+            "Name the command to run: `bur run -- COMMAND [ARGS...]`.",
+        ));
     }
     let via = match a.value("via") {
         None | Some("env") => Via::Env,
         Some("fd") => Via::Fd,
         Some("file") => Via::File,
-        Some(other) => return Err(CliError::usage(format!("--via is env, fd or file (got {other:?})."))),
+        Some(other) => {
+            return Err(CliError::usage(format!(
+                "--via is env, fd or file (got {other:?})."
+            )))
+        }
     };
-    let wants_token = a.rest.iter().any(|x| contains(x.as_bytes(), FILE_TOKEN.as_bytes()));
+    let wants_token = a
+        .rest
+        .iter()
+        .any(|x| contains(x.as_bytes(), FILE_TOKEN.as_bytes()));
     if wants_token && via == Via::Env {
         return Err(CliError::usage(format!(
             "{FILE_TOKEN} needs --via fd or --via file."
@@ -200,7 +209,9 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
     let (project, env, file) = match a.value("project") {
         Some(p) => {
             model::check_project("The project name", p)?;
-            let same = file.as_ref().is_some_and(|f| f.project.as_deref() == Some(p));
+            let same = file
+                .as_ref()
+                .is_some_and(|f| f.project.as_deref() == Some(p));
             let env = a
                 .value("env")
                 .map(str::to_owned)
@@ -260,7 +271,9 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
             ));
         }
         (Some(pr), None) => {
-            let refs = file.as_ref().is_some_and(|f| !f.env.is_empty() || !f.files.is_empty());
+            let refs = file
+                .as_ref()
+                .is_some_and(|f| !f.env.is_empty() || !f.files.is_empty());
             if !refs {
                 return Err(CliError::fail(format!(
                     "There is no environment {pr}/{env}. Create it with `bur import .env -e {env}` or `bur add env {pr}/{env}`."
@@ -278,25 +291,37 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
                 )));
             }
             vars.retain(|x| x.name != *name);
-            vars.push(Var { name: name.clone(), value });
+            vars.push(Var {
+                name: name.clone(),
+                value,
+            });
             reads.push(label);
         }
         for (name, r) in &f.files {
             let (content, label) = resolve(&v, entries, r, project.as_deref())?;
             vars.retain(|x| x.name != *name);
-            files.push(FileVar { name: name.clone(), content });
+            files.push(FileVar {
+                name: name.clone(),
+                content,
+            });
             reads.push(format!("{label}  (as a file)"));
         }
     }
 
-    for name in vars.iter().map(|v| &v.name).chain(files.iter().map(|f| &f.name)) {
+    for name in vars
+        .iter()
+        .map(|v| &v.name)
+        .chain(files.iter().map(|f| &f.name))
+    {
         if !model::is_env_name(name) {
             return Err(CliError::fail(format!(
                 "{name:?} is not a valid environment variable name; rename the field."
             )));
         }
         if name.starts_with("BURROWKEY_") {
-            return Err(CliError::fail(format!("{name} is reserved for burrowkey; rename the field.")));
+            return Err(CliError::fail(format!(
+                "{name} is reserved for burrowkey; rename the field."
+            )));
         }
         if is_dangerous(name) && !a.has("allow-dangerous-env") {
             return Err(CliError::fail(format!(
@@ -306,7 +331,10 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
     }
     for var in &vars {
         if var.value.contains(&0) {
-            return Err(CliError::fail(format!("The value of {} contains a NUL byte and cannot be an environment variable.", var.name)));
+            return Err(CliError::fail(format!(
+                "The value of {} contains a NUL byte and cannot be an environment variable.",
+                var.name
+            )));
         }
     }
 
@@ -366,7 +394,9 @@ fn run_inner<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8
                 format!("/dev/fd/{fd}")
             } else {
                 let dir = temp.get_or_insert(TempDir::create()?);
-                dir.write("env", payload.as_bytes())?.to_string_lossy().into_owned()
+                dir.write("env", payload.as_bytes())?
+                    .to_string_lossy()
+                    .into_owned()
             };
             cmd.env(ENV_FILE_VAR, &path);
             token_path = Some(path);
@@ -425,7 +455,10 @@ fn find_env<'v>(entries: &'v [Entry], project: &str, env: &str) -> Option<&'v En
     entries
         .iter()
         .filter(live)
-        .find(|e| e.overview.project.as_deref() == Some(project) && e.overview.environment.as_deref() == Some(env))
+        .find(|e| {
+            e.overview.project.as_deref() == Some(project)
+                && e.overview.environment.as_deref() == Some(env)
+        })
         .or_else(|| {
             entries
                 .iter()
@@ -436,7 +469,9 @@ fn find_env<'v>(entries: &'v [Entry], project: &str, env: &str) -> Option<&'v En
 
 fn field_bytes(v: &FieldValue, item: &str, field: &str) -> Result<Zeroizing<Vec<u8>>> {
     Ok(match v {
-        FieldValue::Otp(seed) => Zeroizing::new(totp::code_now(seed, time::now())?.0.as_bytes().to_vec()),
+        FieldValue::Otp(seed) => {
+            Zeroizing::new(totp::code_now(seed, time::now())?.0.as_bytes().to_vec())
+        }
         FieldValue::File(b) => Zeroizing::new(b.clone()),
         other => match other.as_text() {
             Some(s) => Zeroizing::new(s.as_bytes().to_vec()),
@@ -456,18 +491,29 @@ fn resolve<D: DeviceSealer>(
     project: Option<&str>,
 ) -> Result<(Zeroizing<Vec<u8>>, String)> {
     let entry = model::find(entries, &r.item, Scope::Live).map_err(|e| {
-        CliError::fail(format!("{} (from burrowkey://{}/{}) Nothing was started.", e.msg, r.item, r.field))
+        CliError::fail(format!(
+            "{} (from burrowkey://{}/{}) Nothing was started.",
+            e.msg, r.item, r.field
+        ))
     })?;
     let addr = model::address_of(&entry.overview);
     let cur = cmd_items::current(v, entry)?;
     let field = cur.item().field(&r.field).ok_or_else(|| {
-        CliError::fail(format!("{addr} has no field {:?} (named in {}). Nothing was started.", r.field, project_file::FILE_NAME))
+        CliError::fail(format!(
+            "{addr} has no field {:?} (named in {}). Nothing was started.",
+            r.field,
+            project_file::FILE_NAME
+        ))
     })?;
     let external = entry.overview.project.as_deref() != project;
     let label = format!(
         "{addr}/{}{}",
         r.field,
-        if external { "  (outside this project)" } else { "" }
+        if external {
+            "  (outside this project)"
+        } else {
+            ""
+        }
     );
     Ok((field_bytes(&field.value, &addr, &r.field)?, label))
 }
@@ -574,13 +620,17 @@ fn read_approvals<S: Storage>(local: &S) -> Result<Vec<String>> {
 
 fn is_approved<D: DeviceSealer>(ctx: &Ctx<D>, key: &str) -> Result<bool> {
     let local = &ctx.parts.local_tree;
-    let _lock = local.lock_exclusive(&rel("lock")?).map_err(CliError::from_fs)?;
+    let _lock = local
+        .lock_exclusive(&rel("lock")?)
+        .map_err(CliError::from_fs)?;
     Ok(read_approvals(local)?.iter().any(|k| k == key))
 }
 
 fn approve<D: DeviceSealer>(ctx: &Ctx<D>, key: &str) -> Result<()> {
     let local = &ctx.parts.local_tree;
-    let _lock = local.lock_exclusive(&rel("lock")?).map_err(CliError::from_fs)?;
+    let _lock = local
+        .lock_exclusive(&rel("lock")?)
+        .map_err(CliError::from_fs)?;
     let mut keys = read_approvals(local)?;
     keys.retain(|k| k != key);
     keys.push(key.to_owned());
@@ -599,13 +649,18 @@ struct TempDir {
 impl TempDir {
     fn create() -> Result<TempDir> {
         let mut r = [0u8; 8];
-        fill_random(&mut r).map_err(|_| CliError::fail("The system's random number source failed."))?;
+        fill_random(&mut r)
+            .map_err(|_| CliError::fail("The system's random number source failed."))?;
         let hex: String = r.iter().map(|b| format!("{b:02x}")).collect();
         let path = std::env::temp_dir().join(format!("{TEMP_PREFIX}{}-{hex}", std::process::id()));
         std::fs::DirBuilder::new()
             .mode(0o700)
             .create(&path)
-            .map_err(|e| CliError::fail(format!("Could not create a private temporary directory: {e}.")))?;
+            .map_err(|e| {
+                CliError::fail(format!(
+                    "Could not create a private temporary directory: {e}."
+                ))
+            })?;
         Ok(TempDir {
             path,
             files: Vec::new(),
@@ -616,7 +671,13 @@ impl TempDir {
         // Field names may hold characters that are awkward in paths.
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let path = self.path.join(safe);
         let mut f = std::fs::OpenOptions::new()
@@ -644,7 +705,9 @@ impl TempDir {
 /// (a run killed with SIGKILL cannot clean up).
 fn sweep_stale() {
     let tmp = std::env::temp_dir();
-    let Ok(entries) = std::fs::read_dir(&tmp) else { return };
+    let Ok(entries) = std::fs::read_dir(&tmp) else {
+        return;
+    };
     // SAFETY: geteuid has no preconditions.
     let me = unsafe { libc::geteuid() };
     for entry in entries.flatten() {
@@ -662,7 +725,9 @@ fn sweep_stale() {
             continue;
         }
         let dir = entry.path();
-        let Ok(md) = std::fs::symlink_metadata(&dir) else { continue };
+        let Ok(md) = std::fs::symlink_metadata(&dir) else {
+            continue;
+        };
         if !md.is_dir() || md.uid() != me {
             continue;
         }
@@ -768,7 +833,15 @@ mod tests {
 
     #[test]
     fn denylist() {
-        for name in ["PATH", "BASH_ENV", "NODE_OPTIONS", "PYTHONPATH", "LD_PRELOAD", "LD_X", "DYLD_INSERT_LIBRARIES"] {
+        for name in [
+            "PATH",
+            "BASH_ENV",
+            "NODE_OPTIONS",
+            "PYTHONPATH",
+            "LD_PRELOAD",
+            "LD_X",
+            "DYLD_INSERT_LIBRARIES",
+        ] {
             assert!(is_dangerous(name), "{name}");
         }
         for name in ["PATHS", "MY_PATH", "NODE_ENV", "DATABASE_URL", "OLD_FLAG"] {
@@ -779,7 +852,10 @@ mod tests {
     #[test]
     fn token_replacement() {
         let a = OsString::from("--env-file={{BURROWKEY_FILE}}");
-        assert_eq!(replace_token(&a, "/dev/fd/5"), OsString::from("--env-file=/dev/fd/5"));
+        assert_eq!(
+            replace_token(&a, "/dev/fd/5"),
+            OsString::from("--env-file=/dev/fd/5")
+        );
         let b = OsString::from("function(){}");
         assert_eq!(replace_token(&b, "/x"), b);
     }

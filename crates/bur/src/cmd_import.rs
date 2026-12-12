@@ -11,12 +11,12 @@ use zeroize::Zeroizing;
 use crate::args::{self, opt, Flag};
 use crate::cmd_items::{self, Sealer};
 use crate::cmd_run::is_dangerous;
+use crate::dotenv;
 use crate::errors::{CliError, Result};
 use crate::model::{self, Scope};
 use crate::project_file::{self, FILE_NAME};
 use crate::session::{self, Ctx};
 use crate::term::{self, Prompter, MAX_VALUE};
-use crate::dotenv;
 
 pub const HELP: &str = "\
 Usage: bur import FILE [-e ENV] [-p PROJECT]
@@ -48,7 +48,9 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         return Ok(0);
     }
     let [path] = a.pos.as_slice() else {
-        return Err(CliError::usage("Usage: bur import FILE. See `bur import --help`."));
+        return Err(CliError::usage(
+            "Usage: bur import FILE. See `bur import --help`.",
+        ));
     };
     let file_path = crate::paths::expand_tilde(path)?;
     let mut f = std::fs::File::open(&file_path)
@@ -65,7 +67,9 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         .map_err(|_| CliError::fail(format!("{path} is not UTF-8 text.")))?;
     let parsed = dotenv::parse(text, path)?;
     if parsed.vars.is_empty() {
-        return Err(CliError::fail(format!("{path} defines no variables. Nothing was imported.")));
+        return Err(CliError::fail(format!(
+            "{path} defines no variables. Nothing was imported."
+        )));
     }
 
     let cwd = std::env::current_dir()
@@ -79,7 +83,10 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         }
         None => None,
     };
-    let project = match (a.value("project"), file.as_ref().and_then(|f| f.project.clone())) {
+    let project = match (
+        a.value("project"),
+        file.as_ref().and_then(|f| f.project.clone()),
+    ) {
         (Some(p), _) => p.to_owned(),
         (None, Some(p)) => p,
         (None, None) => {
@@ -120,7 +127,9 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let (change, item) = match existing {
         Some(entry) => {
             if entry.overview.item_type != "env" {
-                return Err(CliError::fail(format!("{target} exists and is not an env item.")));
+                return Err(CliError::fail(format!(
+                    "{target} exists and is not an env item."
+                )));
             }
             let cur = cmd_items::current(&v, &entry)?;
             let mut item = cur.item().clone();
@@ -135,7 +144,15 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
             }
             if added + changed == 0 {
                 eprintln!("{target} already holds these {same} values; nothing to import.");
-                return finish(&mut p, path, &file_path, existing_file.is_none(), &cwd, &project, &env);
+                return finish(
+                    &mut p,
+                    path,
+                    &file_path,
+                    existing_file.is_none(),
+                    &cwd,
+                    &project,
+                    &env,
+                );
             }
             (cur.change(Some(item.clone()))?, item)
         }
@@ -144,7 +161,10 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
             item.project = Some(project.clone());
             item.environment = Some(env.clone());
             for var in &parsed.vars {
-                item.fields.push(model::new_field(&var.name, FieldValue::Secret(var.value.to_string()))?);
+                item.fields.push(model::new_field(
+                    &var.name,
+                    FieldValue::Secret(var.value.to_string()),
+                )?);
                 added += 1;
             }
             let change = Change::create(item.clone())
@@ -152,7 +172,8 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
             (change, item)
         }
     };
-    item.validate().map_err(|e| CliError::fail(format!("The variables cannot be stored: {e}.")))?;
+    item.validate()
+        .map_err(|e| CliError::fail(format!("The variables cannot be stored: {e}.")))?;
     cmd_items::commit(&mut v, &change)?;
     drop(v);
 
@@ -162,7 +183,9 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         if total == 1 { "" } else { "s" }
     );
     if changed > 0 || same > 0 {
-        msg.push_str(&format!(" ({added} new, {changed} changed, {same} unchanged)"));
+        msg.push_str(&format!(
+            " ({added} new, {changed} changed, {same} unchanged)"
+        ));
     }
     msg.push('.');
     eprintln!("{msg}");
@@ -184,7 +207,15 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
             dangerous.join(", ")
         );
     }
-    finish(&mut p, path, &file_path, existing_file.is_none(), &cwd, &project, &env)
+    finish(
+        &mut p,
+        path,
+        &file_path,
+        existing_file.is_none(),
+        &cwd,
+        &project,
+        &env,
+    )
 }
 
 fn finish(
@@ -198,7 +229,11 @@ fn finish(
 ) -> Result<u8> {
     if write_project_file {
         let target = cwd.join(FILE_NAME);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
             Ok(mut f) => {
                 use std::io::Write;
                 f.write_all(project_file::render_new(project, env).as_bytes())

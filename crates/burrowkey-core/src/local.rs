@@ -638,7 +638,11 @@ mod tests {
         };
         t.write_hwm(&hwm).unwrap();
         assert_eq!(t.hwm().unwrap(), Some(hwm));
-        for kind in [JournalKind::Create, JournalKind::Rekey, JournalKind::Restore] {
+        for kind in [
+            JournalKind::Create,
+            JournalKind::Rekey,
+            JournalKind::Restore,
+        ] {
             let p = sample_pending(kind);
             t.write_pending(&p).unwrap();
             assert_eq!(t.pending().unwrap(), Some(p.clone()));

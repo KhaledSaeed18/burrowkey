@@ -17,7 +17,8 @@ fn random_below(n: usize) -> Result<usize> {
     let limit = 256 - (256 % n);
     loop {
         let mut b = [0u8; 1];
-        fill_random(&mut b).map_err(|_| CliError::fail("The system's random number source failed."))?;
+        fill_random(&mut b)
+            .map_err(|_| CliError::fail("The system's random number source failed."))?;
         if usize::from(b[0]) < limit {
             return Ok(usize::from(b[0]) % n);
         }

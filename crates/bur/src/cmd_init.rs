@@ -61,7 +61,9 @@ pub fn run<D: DeviceSealer>(
                 let _ = Vault::open(&parts, Unlock::TouchId, OpenOptions::at(time::now()));
                 eprintln!("Note: an earlier `bur init` did not complete; its partial vault was removed and any kit shown for it is void.");
                 if inspect(&parts)? != Inspection::NoVault {
-                    return Err(CliError::fail("The partial vault from an earlier `bur init` could not be removed."));
+                    return Err(CliError::fail(
+                        "The partial vault from an earlier `bur init` could not be removed.",
+                    ));
                 }
             }
             _ => {
@@ -119,7 +121,11 @@ pub fn new_password(p: &mut Prompter, prompt: &str) -> Result<Zeroizing<String>>
 }
 
 /// The kit type-back callback (FORMAT §9 step 3, §9.1 step 2).
-pub fn confirm_kit(p: &mut Prompter, k: &KitToConfirm<'_>, extra: Option<&str>) -> Option<Zeroizing<String>> {
+pub fn confirm_kit(
+    p: &mut Prompter,
+    k: &KitToConfirm<'_>,
+    extra: Option<&str>,
+) -> Option<Zeroizing<String>> {
     let shown = (|| -> Result<Zeroizing<String>> {
         if let Some(why) = k.previous_attempt {
             let msg = match why {

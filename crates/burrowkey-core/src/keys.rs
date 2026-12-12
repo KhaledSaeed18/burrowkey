@@ -157,7 +157,10 @@ impl Field<'_> {
 /// caller that wraps it in `Zeroizing` (the kit check contains `R`) leaves
 /// no stray copy behind from a reallocation.
 pub fn info(label: &str, fields: &[Field<'_>]) -> Vec<u8> {
-    debug_assert!(!label.as_bytes().contains(&0), "labels contain no zero byte");
+    debug_assert!(
+        !label.as_bytes().contains(&0),
+        "labels contain no zero byte"
+    );
     let len = label.len() + 1 + fields.iter().map(Field::len).sum::<usize>();
     let mut out = Vec::with_capacity(len);
     out.extend_from_slice(label.as_bytes());
@@ -392,8 +395,15 @@ pub fn kek(root: &SlotRoot, vault_id: &[u8; ID_LEN], slot_id: &[u8; ID_LEN]) -> 
 }
 
 /// `slot_mac_key = HKDF-Expand(slot_root, info("burrowkey1/slot-mac", vault_id, slot_id), 32)`.
-pub fn slot_mac_key(root: &SlotRoot, vault_id: &[u8; ID_LEN], slot_id: &[u8; ID_LEN]) -> SlotMacKey {
-    let info = info(labels::SLOT_MAC_KEY, &[Field::Id(vault_id), Field::Id(slot_id)]);
+pub fn slot_mac_key(
+    root: &SlotRoot,
+    vault_id: &[u8; ID_LEN],
+    slot_id: &[u8; ID_LEN],
+) -> SlotMacKey {
+    let info = info(
+        labels::SLOT_MAC_KEY,
+        &[Field::Id(vault_id), Field::Id(slot_id)],
+    );
     SlotMacKey(root.0.expand(&info))
 }
 
@@ -435,14 +445,21 @@ pub fn manifest_key(
 ) -> ManifestKey {
     let info = info(
         labels::MANIFEST_KEY,
-        &[Field::Id(device_id), Field::U64(gen), Field::Bytes32(file_salt)],
+        &[
+            Field::Id(device_id),
+            Field::U64(gen),
+            Field::Bytes32(file_salt),
+        ],
     );
     ManifestKey(root.0.expand(&info))
 }
 
 /// `object_key = HKDF-Expand(object_root, info("burrowkey1/o", kind, file_salt), 32)`.
 pub fn object_key(root: &ObjectRoot, kind: u8, file_salt: &[u8; SALT_LEN]) -> ObjectKey {
-    let info = info(labels::OBJECT_KEY, &[Field::U8(kind), Field::Bytes32(file_salt)]);
+    let info = info(
+        labels::OBJECT_KEY,
+        &[Field::U8(kind), Field::Bytes32(file_salt)],
+    );
     ObjectKey(root.0.expand(&info))
 }
 
@@ -597,10 +614,10 @@ pub fn random_nonce() -> Result<[u8; NONCE_LEN], RandomError> {
 /// password after NFKD. The test `white_space_table_matches_std` compares
 /// this table with the standard library.
 pub const WHITE_SPACE: [char; 25] = [
-    '\u{0009}', '\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0020}', '\u{0085}',
-    '\u{00A0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}',
-    '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{2028}',
-    '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}',
+    '\u{0009}', '\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0020}', '\u{0085}', '\u{00A0}',
+    '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}',
+    '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{2028}', '\u{2029}', '\u{202F}', '\u{205F}',
+    '\u{3000}',
 ];
 
 // SPEC: §4.2 freezes the rule at Unicode 17.0, but the locked
@@ -618,19 +635,57 @@ const _: () = assert!(
 /// DerivedAge-18.0.0.txt, dated 2026-06-29; 13007 code points). They are
 /// unassigned in Unicode 17.0 and therefore rejected by the password rule.
 const NEW_IN_UNICODE_18: [(u32, u32); 51] = [
-    (0x0558, 0x0558), (0x058B, 0x058C), (0x05C8, 0x05C9), (0x0B53, 0x0B54),
-    (0x1ADE, 0x1ADF), (0x1AEC, 0x1AF0), (0x208F, 0x208F), (0x209D, 0x209F),
-    (0x20C2, 0x20C4), (0x2E60, 0x2E63), (0xA7DD, 0xA7DD), (0xA7E2, 0xA7E2),
-    (0xAB6C, 0xAB6D), (0x107BB, 0x107BF), (0x10EC9, 0x10ECF), (0x10ED9, 0x10EEE),
-    (0x10EF0, 0x10EF9), (0x11B0A, 0x11B0A), (0x11DF0, 0x11DF1), (0x1246F, 0x1246F),
-    (0x12475, 0x1247F), (0x12550, 0x12686), (0x18CD6, 0x18CDA), (0x18D1F, 0x18D20),
-    (0x18E00, 0x19191), (0x191A0, 0x191D2), (0x1B123, 0x1B128), (0x1B168, 0x1B168),
-    (0x1CED2, 0x1CED4), (0x1CEDD, 0x1CEDF), (0x1CEF1, 0x1CEFD), (0x1D127, 0x1D128),
-    (0x1D1EB, 0x1D1FF), (0x1D250, 0x1D281), (0x1D6A6, 0x1D6A6), (0x1DB00, 0x1DB1C),
-    (0x1DF1F, 0x1DF24), (0x1DF2B, 0x1DF81), (0x1DF90, 0x1DF96), (0x1DFCD, 0x1DFFF),
-    (0x1F1AE, 0x1F1AE), (0x1F6D9, 0x1F6D9), (0x1F7DA, 0x1F7DB), (0x1F7F1, 0x1F7FF),
-    (0x1FA8B, 0x1FA8D), (0x1FACC, 0x1FACC), (0x1FADD, 0x1FADD), (0x1FAEB, 0x1FAEB),
-    (0x1FAF9, 0x1FAFA), (0x2B81E, 0x2B81E), (0x3D000, 0x3FC3F),
+    (0x0558, 0x0558),
+    (0x058B, 0x058C),
+    (0x05C8, 0x05C9),
+    (0x0B53, 0x0B54),
+    (0x1ADE, 0x1ADF),
+    (0x1AEC, 0x1AF0),
+    (0x208F, 0x208F),
+    (0x209D, 0x209F),
+    (0x20C2, 0x20C4),
+    (0x2E60, 0x2E63),
+    (0xA7DD, 0xA7DD),
+    (0xA7E2, 0xA7E2),
+    (0xAB6C, 0xAB6D),
+    (0x107BB, 0x107BF),
+    (0x10EC9, 0x10ECF),
+    (0x10ED9, 0x10EEE),
+    (0x10EF0, 0x10EF9),
+    (0x11B0A, 0x11B0A),
+    (0x11DF0, 0x11DF1),
+    (0x1246F, 0x1246F),
+    (0x12475, 0x1247F),
+    (0x12550, 0x12686),
+    (0x18CD6, 0x18CDA),
+    (0x18D1F, 0x18D20),
+    (0x18E00, 0x19191),
+    (0x191A0, 0x191D2),
+    (0x1B123, 0x1B128),
+    (0x1B168, 0x1B168),
+    (0x1CED2, 0x1CED4),
+    (0x1CEDD, 0x1CEDF),
+    (0x1CEF1, 0x1CEFD),
+    (0x1D127, 0x1D128),
+    (0x1D1EB, 0x1D1FF),
+    (0x1D250, 0x1D281),
+    (0x1D6A6, 0x1D6A6),
+    (0x1DB00, 0x1DB1C),
+    (0x1DF1F, 0x1DF24),
+    (0x1DF2B, 0x1DF81),
+    (0x1DF90, 0x1DF96),
+    (0x1DFCD, 0x1DFFF),
+    (0x1F1AE, 0x1F1AE),
+    (0x1F6D9, 0x1F6D9),
+    (0x1F7DA, 0x1F7DB),
+    (0x1F7F1, 0x1F7FF),
+    (0x1FA8B, 0x1FA8D),
+    (0x1FACC, 0x1FACC),
+    (0x1FADD, 0x1FADD),
+    (0x1FAEB, 0x1FAEB),
+    (0x1FAF9, 0x1FAFA),
+    (0x2B81E, 0x2B81E),
+    (0x3D000, 0x3FC3F),
 ];
 
 fn is_private_use(c: char) -> bool {
@@ -650,7 +705,9 @@ fn is_private_use(c: char) -> bool {
 fn is_assigned_in_unicode_17(c: char) -> bool {
     let assigned_in_18 = unicode_normalization::char::is_public_assigned(c) || is_private_use(c);
     let cp = u32::from(c);
-    let new_in_18 = NEW_IN_UNICODE_18.iter().any(|&(lo, hi)| (lo..=hi).contains(&cp));
+    let new_in_18 = NEW_IN_UNICODE_18
+        .iter()
+        .any(|&(lo, hi)| (lo..=hi).contains(&cp));
     assigned_in_18 && !new_in_18
 }
 
@@ -742,11 +799,19 @@ pub struct KdfParams {
 
 impl KdfParams {
     /// The v1 defaults: 512 MiB, 3 passes, 4 lanes (FORMAT §5.1).
-    pub const V1_DEFAULT: KdfParams = KdfParams { m_kib: 512 * 1024, t: 3, p: 4 };
+    pub const V1_DEFAULT: KdfParams = KdfParams {
+        m_kib: 512 * 1024,
+        t: 3,
+        p: 4,
+    };
 
     /// Cheap parameters for tests: 8 KiB, 1 pass, 1 lane. Accepted only by
     /// [`Policy::INSECURE_TEST_ONLY`]; [`Policy::V1`] rejects them.
-    pub const INSECURE_TEST_ONLY: KdfParams = KdfParams { m_kib: 8, t: 1, p: 1 };
+    pub const INSECURE_TEST_ONLY: KdfParams = KdfParams {
+        m_kib: 8,
+        t: 1,
+        p: 1,
+    };
 }
 
 /// Why Argon2 parameters were refused (FORMAT §5.1).
@@ -803,16 +868,32 @@ impl Policy {
     /// The v1 policy: memory 64 MiB to 1 GiB, passes 3 to 8, lanes 1 to 8.
     pub const V1: Policy = Policy {
         name: "v1",
-        floor: KdfParams { m_kib: 64 * 1024, t: 3, p: 1 },
-        ceiling: KdfParams { m_kib: 1024 * 1024, t: 8, p: 8 },
+        floor: KdfParams {
+            m_kib: 64 * 1024,
+            t: 3,
+            p: 1,
+        },
+        ceiling: KdfParams {
+            m_kib: 1024 * 1024,
+            t: 8,
+            p: 8,
+        },
     };
 
     /// For tests only: memory 8 to 64 KiB, passes 1 to 3, one lane. Offers
     /// no protection at all against password guessing.
     pub const INSECURE_TEST_ONLY: Policy = Policy {
         name: "INSECURE-TEST-ONLY",
-        floor: KdfParams { m_kib: 8, t: 1, p: 1 },
-        ceiling: KdfParams { m_kib: 64, t: 3, p: 1 },
+        floor: KdfParams {
+            m_kib: 8,
+            t: 1,
+            p: 1,
+        },
+        ceiling: KdfParams {
+            m_kib: 64,
+            t: 3,
+            p: 1,
+        },
     };
 
     /// The policy's name, for diagnostics.
@@ -884,7 +965,9 @@ struct ArgonMemory(Vec<Block>);
 impl ArgonMemory {
     fn allocate(blocks: usize) -> Result<Self, KdfError> {
         let mut memory = Vec::new();
-        memory.try_reserve_exact(blocks).map_err(|_| KdfError::OutOfMemory)?;
+        memory
+            .try_reserve_exact(blocks)
+            .map_err(|_| KdfError::OutOfMemory)?;
         memory.resize(blocks, Block::new());
         Ok(ArgonMemory(memory))
     }
@@ -899,7 +982,12 @@ impl Drop for ArgonMemory {
 }
 
 /// Run an Argon2 context with memory this module owns and wipes.
-fn argon2_hash_into(ctx: &Argon2<'_>, pwd: &[u8], salt: &[u8], out: &mut [u8]) -> Result<(), KdfError> {
+fn argon2_hash_into(
+    ctx: &Argon2<'_>,
+    pwd: &[u8],
+    salt: &[u8],
+    out: &mut [u8],
+) -> Result<(), KdfError> {
     let mut memory = ArgonMemory::allocate(ctx.params().block_count())?;
     ctx.hash_password_into_with_memory(pwd, salt, out, &mut memory.0[..])
         .map_err(|_| KdfError::Failed)
@@ -916,8 +1004,8 @@ pub fn argon2id(
     policy: &Policy,
 ) -> Result<Argon2Output, KdfError> {
     policy.check(params).map_err(KdfError::Policy)?;
-    let argon_params =
-        Params::new(params.m_kib, params.t, params.p, Some(KEY_LEN)).map_err(|_| KdfError::Failed)?;
+    let argon_params = Params::new(params.m_kib, params.t, params.p, Some(KEY_LEN))
+        .map_err(|_| KdfError::Failed)?;
     let ctx = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
     let mut out = Key32::zeroed();
     argon2_hash_into(&ctx, password.as_bytes(), &salt[..], &mut out.0[..])?;
@@ -964,7 +1052,9 @@ pub enum KitCodeError {
 impl fmt::Display for KitCodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            KitCodeError::InvalidCharacter => "the kit code contains a character that is not allowed",
+            KitCodeError::InvalidCharacter => {
+                "the kit code contains a character that is not allowed"
+            }
             KitCodeError::WrongLength => "the kit code has the wrong number of characters",
             KitCodeError::Mistyped => "the kit code contains a typing mistake",
             KitCodeError::WrongVault => "this kit code belongs to a different vault",
@@ -987,7 +1077,11 @@ pub struct KitCode {
 fn kit_check(r: &[u8; KEY_LEN], epoch_issued: u32, vault_prefix: &[u8; 2]) -> [u8; 3] {
     let input = Zeroizing::new(info(
         labels::KIT_CHECK,
-        &[Field::Bytes32(r), Field::U32(epoch_issued), Field::Bytes2(vault_prefix)],
+        &[
+            Field::Bytes32(r),
+            Field::U32(epoch_issued),
+            Field::Bytes2(vault_prefix),
+        ],
     ));
     let digest = sha256(&input);
     [digest[0], digest[1], digest[2]]
@@ -999,7 +1093,11 @@ fn vault_prefix(vault_id: &[u8; ID_LEN]) -> [u8; 2] {
 
 /// Encode the kit code for `R`, issued in `epoch_issued`, for `vault_id`.
 /// Returns 11 groups of 6 characters joined by hyphens.
-pub fn encode_kit_code(r: &RecoveryCode, epoch_issued: u32, vault_id: &[u8; ID_LEN]) -> Zeroizing<String> {
+pub fn encode_kit_code(
+    r: &RecoveryCode,
+    epoch_issued: u32,
+    vault_id: &[u8; ID_LEN],
+) -> Zeroizing<String> {
     let prefix = vault_prefix(vault_id);
     let mut raw = Zeroizing::new([0u8; KIT_BYTES]);
     raw[..32].copy_from_slice(&r.0 .0[..]);
@@ -1125,7 +1223,10 @@ pub fn decode_kit_code(
     if epoch_issued < min_epoch_issued {
         return Err(KitCodeError::OlderKit);
     }
-    Ok(KitCode { recovery_code, epoch_issued })
+    Ok(KitCode {
+        recovery_code,
+        epoch_issued,
+    })
 }
 
 #[cfg(test)]
@@ -1138,7 +1239,10 @@ mod tests {
     }
 
     fn pw_bytes(input: &str) -> Vec<u8> {
-        Password::normalize(input).expect("valid password").as_bytes().to_vec()
+        Password::normalize(input)
+            .expect("valid password")
+            .as_bytes()
+            .to_vec()
     }
 
     /// Every (parent key or use, label) pair of FORMAT §4.2.
@@ -1186,10 +1290,16 @@ mod tests {
         // different labels under the same parent can never produce the
         // same info string. Check it on concrete strings too.
         let id = [7u8; 16];
-        let infos: Vec<Vec<u8>> = [labels::HEADER_MAC, labels::SK_WRAP, labels::MANIFEST_ROOT, labels::OBJECT_ROOT, labels::KCV]
-            .iter()
-            .map(|l| info(l, &[Field::Id(&id), Field::U32(1)]))
-            .collect();
+        let infos: Vec<Vec<u8>> = [
+            labels::HEADER_MAC,
+            labels::SK_WRAP,
+            labels::MANIFEST_ROOT,
+            labels::OBJECT_ROOT,
+            labels::KCV,
+        ]
+        .iter()
+        .map(|l| info(l, &[Field::Id(&id), Field::U32(1)]))
+        .collect();
         for (i, a) in infos.iter().enumerate() {
             for b in infos.iter().skip(i + 1) {
                 assert!(!a.starts_with(b) && !b.starts_with(a));
@@ -1202,7 +1312,13 @@ mod tests {
         let vault_id = [0xAAu8; 16];
         let encoded = info(
             labels::WRAP_AAD,
-            &[Field::U16(1), Field::Id(&vault_id), Field::U32(0x01020304), Field::Id(&[0xBB; 16]), Field::U8(2)],
+            &[
+                Field::U16(1),
+                Field::Id(&vault_id),
+                Field::U32(0x01020304),
+                Field::Id(&[0xBB; 16]),
+                Field::U8(2),
+            ],
         );
         let expected = format!(
             "{}00{}{}{}{}{}",
@@ -1214,7 +1330,14 @@ mod tests {
             "02"
         );
         assert_eq!(hex(&encoded), expected);
-        let with_gen = info(labels::MANIFEST_KEY, &[Field::Id(&[0; 16]), Field::U64(0x0102030405060708), Field::Bytes32(&[0xCC; 32])]);
+        let with_gen = info(
+            labels::MANIFEST_KEY,
+            &[
+                Field::Id(&[0; 16]),
+                Field::U64(0x0102030405060708),
+                Field::Bytes32(&[0xCC; 32]),
+            ],
+        );
         assert_eq!(with_gen.len(), "burrowkey1/m".len() + 1 + 16 + 8 + 32);
         assert_eq!(&with_gen[13 + 16..13 + 24], &[1, 2, 3, 4, 5, 6, 7, 8]);
     }
@@ -1230,9 +1353,18 @@ mod tests {
         let mut other = [0x42; 32];
         other[31] = 0;
         assert!(!bool::from(vk.ct_eq(&VaultKey::from_bytes(&other))));
-        assert_eq!(format!("{:?}", SecretKey::from_bytes(&[1; 32])), "SecretKey(<redacted>)");
-        assert_eq!(format!("{:?}", RecoveryCode::from_bytes(&[1; 32])), "RecoveryCode(<redacted>)");
-        assert_eq!(format!("{:?}", Password::normalize("hunter2").unwrap()), "Password(<redacted>)");
+        assert_eq!(
+            format!("{:?}", SecretKey::from_bytes(&[1; 32])),
+            "SecretKey(<redacted>)"
+        );
+        assert_eq!(
+            format!("{:?}", RecoveryCode::from_bytes(&[1; 32])),
+            "RecoveryCode(<redacted>)"
+        );
+        assert_eq!(
+            format!("{:?}", Password::normalize("hunter2").unwrap()),
+            "Password(<redacted>)"
+        );
     }
 
     #[test]
@@ -1240,7 +1372,10 @@ mod tests {
         let a = VaultKey::generate().unwrap();
         let b = VaultKey::generate().unwrap();
         assert_ne!(a, b);
-        assert_ne!(SecretKey::generate().unwrap(), SecretKey::generate().unwrap());
+        assert_ne!(
+            SecretKey::generate().unwrap(),
+            SecretKey::generate().unwrap()
+        );
         assert_ne!(random_id().unwrap(), random_id().unwrap());
         assert_ne!(random_salt().unwrap(), random_salt().unwrap());
         assert_ne!(random_nonce().unwrap(), random_nonce().unwrap());
@@ -1268,17 +1403,35 @@ mod tests {
             ("slot_root type 1", hex(&root1.0 .0[..])),
             ("slot_root type 2", hex(&root2.0 .0[..])),
             ("kek", hex(kek(&root1, &vault_id, &slot_id).aead_key())),
-            ("slot_mac_key", hex(slot_mac_key(&root1, &vault_id, &slot_id).mac_key())),
-            ("header_mac_key", hex(header_mac_key(&vk, &vault_id, epoch).mac_key())),
-            ("sk_wrap_key", hex(sk_wrap_key(&vk, &vault_id, epoch).aead_key())),
+            (
+                "slot_mac_key",
+                hex(slot_mac_key(&root1, &vault_id, &slot_id).mac_key()),
+            ),
+            (
+                "header_mac_key",
+                hex(header_mac_key(&vk, &vault_id, epoch).mac_key()),
+            ),
+            (
+                "sk_wrap_key",
+                hex(sk_wrap_key(&vk, &vault_id, epoch).aead_key()),
+            ),
             ("manifest_root", hex(&mroot.0 .0[..])),
             ("object_root", hex(&oroot.0 .0[..])),
             ("kcv", hex(kcv(&vk, &vault_id, epoch).as_bytes())),
-            ("manifest_key", hex(manifest_key(&mroot, &device_id, 3, &file_salt).aead_key())),
-            ("object_key", hex(object_key(&oroot, 1, &file_salt).aead_key())),
+            (
+                "manifest_key",
+                hex(manifest_key(&mroot, &device_id, 3, &file_salt).aead_key()),
+            ),
+            (
+                "object_key",
+                hex(object_key(&oroot, 1, &file_salt).aead_key()),
+            ),
         ];
         let actual: String = lines.iter().map(|(k, v)| format!("{k}: {v}\n")).collect();
-        assert_eq!(actual, PINNED_DERIVATIONS, "derivation outputs changed:\n{actual}");
+        assert_eq!(
+            actual, PINNED_DERIVATIONS,
+            "derivation outputs changed:\n{actual}"
+        );
     }
 
     /// Checked against an independent Python (hmac, hashlib) implementation.
@@ -1302,7 +1455,8 @@ mod tests {
         // RFC 5869 §2.2. Check the HKDF crate against a direct HMAC.
         let r = RecoveryCode::from_bytes(&[0x33; 32]);
         let root = slot_root_recovery(&r);
-        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(labels::SLOT_RECOVERY.as_bytes()).unwrap();
+        let mut mac =
+            <Hmac<Sha256> as KeyInit>::new_from_slice(labels::SLOT_RECOVERY.as_bytes()).unwrap();
         mac.update(&[0x33; 32]);
         let direct: [u8; 32] = mac.finalize().into_bytes().into();
         assert_eq!(&root.0 .0[..], &direct[..]);
@@ -1357,19 +1511,43 @@ mod tests {
     fn password_rejections() {
         assert_eq!(Password::normalize("").unwrap_err(), PasswordError::Empty);
         for ws in WHITE_SPACE {
-            assert_eq!(Password::normalize(&ws.to_string()).unwrap_err(), PasswordError::Empty);
+            assert_eq!(
+                Password::normalize(&ws.to_string()).unwrap_err(),
+                PasswordError::Empty
+            );
         }
-        assert_eq!(Password::normalize(" \u{00A0}\u{3000}\u{2000} ").unwrap_err(), PasswordError::Empty);
+        assert_eq!(
+            Password::normalize(" \u{00A0}\u{3000}\u{2000} ").unwrap_err(),
+            PasswordError::Empty
+        );
         // Unassigned in every version.
-        assert_eq!(Password::normalize("a\u{0378}").unwrap_err(), PasswordError::UnassignedCodePoint);
-        assert_eq!(Password::normalize("\u{E0080}").unwrap_err(), PasswordError::UnassignedCodePoint);
+        assert_eq!(
+            Password::normalize("a\u{0378}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
+        assert_eq!(
+            Password::normalize("\u{E0080}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
         // Noncharacters (General_Category Cn).
-        assert_eq!(Password::normalize("a\u{FDD0}").unwrap_err(), PasswordError::UnassignedCodePoint);
-        assert_eq!(Password::normalize("a\u{FFFF}").unwrap_err(), PasswordError::UnassignedCodePoint);
+        assert_eq!(
+            Password::normalize("a\u{FDD0}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
+        assert_eq!(
+            Password::normalize("a\u{FFFF}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
         // New in Unicode 18.0, so unassigned in 17.0. U+209D would normalise
         // to "w" under the 18.0 tables; it must still be rejected.
-        assert_eq!(Password::normalize("pass\u{209D}").unwrap_err(), PasswordError::UnassignedCodePoint);
-        assert_eq!(Password::normalize("\u{1F6D9}").unwrap_err(), PasswordError::UnassignedCodePoint);
+        assert_eq!(
+            Password::normalize("pass\u{209D}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
+        assert_eq!(
+            Password::normalize("\u{1F6D9}").unwrap_err(),
+            PasswordError::UnassignedCodePoint
+        );
         // The last code point assigned in Unicode 17.0 before an 18.0 range.
         assert!(Password::normalize("\u{1F6D8}").is_ok());
     }
@@ -1384,7 +1562,10 @@ mod tests {
             previous_end = hi;
             for cp in lo..=hi {
                 let c = char::from_u32(cp).unwrap();
-                assert!(unicode_normalization::char::is_public_assigned(c), "{cp:04X}");
+                assert!(
+                    unicode_normalization::char::is_public_assigned(c),
+                    "{cp:04X}"
+                );
                 assert!(!is_assigned_in_unicode_17(c));
             }
             total += hi - lo + 1;
@@ -1394,19 +1575,65 @@ mod tests {
 
     #[test]
     fn policy_v1_boundaries() {
-        let ok = KdfParams { m_kib: 65536, t: 3, p: 1 };
+        let ok = KdfParams {
+            m_kib: 65536,
+            t: 3,
+            p: 1,
+        };
         let p = Policy::V1;
         assert_eq!(p.check(ok), Ok(()));
         assert_eq!(p.check(KdfParams::V1_DEFAULT), Ok(()));
-        assert_eq!(p.check(KdfParams { m_kib: 1 << 20, t: 8, p: 8 }), Ok(()));
-        assert_eq!(p.check(KdfParams { m_kib: 65535, ..ok }), Err(PolicyError::MemoryTooLow));
-        assert_eq!(p.check(KdfParams { m_kib: (1 << 20) + 1, ..ok }), Err(PolicyError::MemoryTooHigh));
-        assert_eq!(p.check(KdfParams { t: 2, ..ok }), Err(PolicyError::PassesTooLow));
-        assert_eq!(p.check(KdfParams { t: 9, ..ok }), Err(PolicyError::PassesTooHigh));
-        assert_eq!(p.check(KdfParams { p: 0, ..ok }), Err(PolicyError::LanesTooLow));
-        assert_eq!(p.check(KdfParams { p: 9, ..ok }), Err(PolicyError::LanesTooHigh));
-        assert_eq!(p.check(KdfParams { m_kib: u32::MAX, t: u32::MAX, p: u32::MAX }), Err(PolicyError::MemoryTooHigh));
-        assert_eq!(p.check(KdfParams { m_kib: 0, t: 0, p: 0 }), Err(PolicyError::MemoryTooLow));
+        assert_eq!(
+            p.check(KdfParams {
+                m_kib: 1 << 20,
+                t: 8,
+                p: 8
+            }),
+            Ok(())
+        );
+        assert_eq!(
+            p.check(KdfParams { m_kib: 65535, ..ok }),
+            Err(PolicyError::MemoryTooLow)
+        );
+        assert_eq!(
+            p.check(KdfParams {
+                m_kib: (1 << 20) + 1,
+                ..ok
+            }),
+            Err(PolicyError::MemoryTooHigh)
+        );
+        assert_eq!(
+            p.check(KdfParams { t: 2, ..ok }),
+            Err(PolicyError::PassesTooLow)
+        );
+        assert_eq!(
+            p.check(KdfParams { t: 9, ..ok }),
+            Err(PolicyError::PassesTooHigh)
+        );
+        assert_eq!(
+            p.check(KdfParams { p: 0, ..ok }),
+            Err(PolicyError::LanesTooLow)
+        );
+        assert_eq!(
+            p.check(KdfParams { p: 9, ..ok }),
+            Err(PolicyError::LanesTooHigh)
+        );
+        assert_eq!(
+            p.check(KdfParams {
+                m_kib: u32::MAX,
+                t: u32::MAX,
+                p: u32::MAX
+            }),
+            Err(PolicyError::MemoryTooHigh)
+        );
+        assert_eq!(
+            p.check(KdfParams {
+                m_kib: 0,
+                t: 0,
+                p: 0
+            }),
+            Err(PolicyError::MemoryTooLow)
+        );
     }
 
     #[test]
@@ -1416,7 +1643,13 @@ mod tests {
         assert!(t.ceiling.m_kib < Policy::V1.floor.m_kib);
         assert!(Policy::V1.check(KdfParams::INSECURE_TEST_ONLY).is_err());
         assert!(t.check(KdfParams::V1_DEFAULT).is_err());
-        assert!(t.check(KdfParams { m_kib: 65536, t: 3, p: 1 }).is_err());
+        assert!(t
+            .check(KdfParams {
+                m_kib: 65536,
+                t: 3,
+                p: 1
+            })
+            .is_err());
         assert_eq!(t.check(KdfParams::INSECURE_TEST_ONLY), Ok(()));
         assert_ne!(t.name(), Policy::V1.name());
     }
@@ -1425,7 +1658,11 @@ mod tests {
     fn argon2id_rejects_before_allocating() {
         // 4 GiB of memory would fail or take long if it were allocated.
         let pw = Password::normalize("pw").unwrap();
-        let huge = KdfParams { m_kib: u32::MAX, t: 3, p: 1 };
+        let huge = KdfParams {
+            m_kib: u32::MAX,
+            t: 3,
+            p: 1,
+        };
         assert_eq!(
             argon2id(&pw, &[0; 32], huge, &Policy::V1).unwrap_err(),
             KdfError::Policy(PolicyError::MemoryTooHigh)
@@ -1448,10 +1685,14 @@ mod tests {
             .build()
             .unwrap();
         let secret = [0x03u8; 8];
-        let ctx = Argon2::new_with_secret(&secret, Algorithm::Argon2id, Version::V0x13, params).unwrap();
+        let ctx =
+            Argon2::new_with_secret(&secret, Algorithm::Argon2id, Version::V0x13, params).unwrap();
         let mut out = [0u8; 32];
         argon2_hash_into(&ctx, &[0x01; 32], &[0x02; 16], &mut out).unwrap();
-        assert_eq!(hex(&out), "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659");
+        assert_eq!(
+            hex(&out),
+            "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"
+        );
     }
 
     /// Our production path against the crate's own allocating path, and a
@@ -1460,17 +1701,27 @@ mod tests {
     fn argon2id_pinned_vector() {
         let pw = Password::normalize("correct horse battery staple").unwrap();
         let salt = [0x02u8; 32];
-        let params = KdfParams { m_kib: 64, t: 3, p: 1 };
+        let params = KdfParams {
+            m_kib: 64,
+            t: 3,
+            p: 1,
+        };
         let a = argon2id(&pw, &salt, params, &Policy::INSECURE_TEST_ONLY).unwrap();
 
-        let ctx = Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::new(64, 3, 1, Some(32)).unwrap());
+        let ctx = Argon2::new(
+            Algorithm::Argon2id,
+            Version::V0x13,
+            Params::new(64, 3, 1, Some(32)).unwrap(),
+        );
         let mut direct = [0u8; 32];
-        ctx.hash_password_into(b"correct horse battery staple", &salt, &mut direct).unwrap();
+        ctx.hash_password_into(b"correct horse battery staple", &salt, &mut direct)
+            .unwrap();
         assert_eq!(&a.0 .0[..], &direct[..]);
         assert_eq!(hex(&direct), PINNED_ARGON2ID);
     }
 
-    const PINNED_ARGON2ID: &str = "917b78c16aba637106e0381df889f0f77b1f070b361dafab97c797adf07f1165";
+    const PINNED_ARGON2ID: &str =
+        "917b78c16aba637106e0381df889f0f77b1f070b361dafab97c797adf07f1165";
 
     fn sample_kit() -> (RecoveryCode, [u8; 16], u32) {
         let r: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(11));
@@ -1486,7 +1737,9 @@ mod tests {
         let groups: Vec<&str> = code.split('-').collect();
         assert_eq!(groups.len(), 11);
         assert!(groups.iter().all(|g| g.len() == 6));
-        assert!(code.chars().all(|c| c == '-' || KIT_ALPHABET.contains(&(c as u8))));
+        assert!(code
+            .chars()
+            .all(|c| c == '-' || KIT_ALPHABET.contains(&(c as u8))));
 
         let decoded = decode_kit_code(&code, &vault_id, epoch).unwrap();
         assert_eq!(decoded.recovery_code, r);
@@ -1494,25 +1747,46 @@ mod tests {
 
         // Lower case, spaces instead of hyphens, no separators, line breaks.
         let lower = code.to_lowercase();
-        assert_eq!(decode_kit_code(&lower, &vault_id, 0).unwrap().recovery_code, r);
+        assert_eq!(
+            decode_kit_code(&lower, &vault_id, 0).unwrap().recovery_code,
+            r
+        );
         let spaced = code.replace('-', " ");
-        assert_eq!(decode_kit_code(&spaced, &vault_id, 0).unwrap().recovery_code, r);
+        assert_eq!(
+            decode_kit_code(&spaced, &vault_id, 0)
+                .unwrap()
+                .recovery_code,
+            r
+        );
         let bare = code.replace('-', "");
-        assert_eq!(decode_kit_code(&bare, &vault_id, 0).unwrap().recovery_code, r);
+        assert_eq!(
+            decode_kit_code(&bare, &vault_id, 0).unwrap().recovery_code,
+            r
+        );
         let lines = format!("{}\n{}", &code[..38], &code[38..]);
-        assert_eq!(decode_kit_code(&lines, &vault_id, 0).unwrap().recovery_code, r);
+        assert_eq!(
+            decode_kit_code(&lines, &vault_id, 0).unwrap().recovery_code,
+            r
+        );
         // A newer kit than expected is returned, not refused.
-        assert_eq!(decode_kit_code(&code, &vault_id, 1).unwrap().epoch_issued, epoch);
+        assert_eq!(
+            decode_kit_code(&code, &vault_id, 1).unwrap().epoch_issued,
+            epoch
+        );
     }
 
     #[test]
     fn kit_code_pinned_vector() {
         let (r, vault_id, epoch) = sample_kit();
-        assert_eq!(encode_kit_code(&r, epoch, &vault_id).as_str(), PINNED_KIT_CODE);
+        assert_eq!(
+            encode_kit_code(&r, epoch, &vault_id).as_str(),
+            PINNED_KIT_CODE
+        );
     }
 
     /// Checked against an independent Python implementation.
-    const PINNED_KIT_CODE: &str = "1CR5AY-MZRKMG-WCTRFP-HCFV0H-6SDR19-EAXWA3-JQM3N3-6Z45SW-C63000-000JGA-3TB08C";
+    const PINNED_KIT_CODE: &str =
+        "1CR5AY-MZRKMG-WCTRFP-HCFV0H-6SDR19-EAXWA3-JQM3N3-6Z45SW-C63000-000JGA-3TB08C";
 
     #[test]
     fn kit_code_aliases() {
@@ -1526,7 +1800,12 @@ mod tests {
                 other => other,
             })
             .collect();
-        assert_eq!(decode_kit_code(&aliased, &vault_id, 0).unwrap().recovery_code, r);
+        assert_eq!(
+            decode_kit_code(&aliased, &vault_id, 0)
+                .unwrap()
+                .recovery_code,
+            r
+        );
     }
 
     #[test]
@@ -1534,45 +1813,78 @@ mod tests {
         let (r, vault_id, epoch) = sample_kit();
         let code = encode_kit_code(&r, epoch, &vault_id).replace('-', "");
 
-        assert_eq!(decode_kit_code("", &vault_id, 0).unwrap_err(), KitCodeError::WrongLength);
-        assert_eq!(decode_kit_code(&code[1..], &vault_id, 0).unwrap_err(), KitCodeError::WrongLength);
-        assert_eq!(decode_kit_code(&format!("{code}0"), &vault_id, 0).unwrap_err(), KitCodeError::WrongLength);
-        assert_eq!(decode_kit_code(&"0".repeat(10_000), &vault_id, 0).unwrap_err(), KitCodeError::WrongLength);
+        assert_eq!(
+            decode_kit_code("", &vault_id, 0).unwrap_err(),
+            KitCodeError::WrongLength
+        );
+        assert_eq!(
+            decode_kit_code(&code[1..], &vault_id, 0).unwrap_err(),
+            KitCodeError::WrongLength
+        );
+        assert_eq!(
+            decode_kit_code(&format!("{code}0"), &vault_id, 0).unwrap_err(),
+            KitCodeError::WrongLength
+        );
+        assert_eq!(
+            decode_kit_code(&"0".repeat(10_000), &vault_id, 0).unwrap_err(),
+            KitCodeError::WrongLength
+        );
         let with_u = format!("U{}", &code[1..]);
-        assert_eq!(decode_kit_code(&with_u, &vault_id, 0).unwrap_err(), KitCodeError::InvalidCharacter);
+        assert_eq!(
+            decode_kit_code(&with_u, &vault_id, 0).unwrap_err(),
+            KitCodeError::InvalidCharacter
+        );
         let with_nbsp = format!("{}\u{00A0}{}", &code[..6], &code[6..]);
-        assert_eq!(decode_kit_code(&with_nbsp, &vault_id, 0).unwrap_err(), KitCodeError::InvalidCharacter);
+        assert_eq!(
+            decode_kit_code(&with_nbsp, &vault_id, 0).unwrap_err(),
+            KitCodeError::InvalidCharacter
+        );
 
         // A changed character in the middle: the check fails.
         let mut chars: Vec<char> = code.chars().collect();
         chars[10] = if chars[10] == 'A' { 'B' } else { 'A' };
         let typo: String = chars.iter().collect();
-        assert_eq!(decode_kit_code(&typo, &vault_id, 0).unwrap_err(), KitCodeError::Mistyped);
+        assert_eq!(
+            decode_kit_code(&typo, &vault_id, 0).unwrap_err(),
+            KitCodeError::Mistyped
+        );
 
         // Non-zero unused bits in the last character.
         let mut chars: Vec<char> = code.chars().collect();
         let last = kit_symbol(chars[65]).unwrap().unwrap();
         chars[65] = char::from(KIT_ALPHABET[usize::from(last | 1)]);
         let padded: String = chars.iter().collect();
-        assert_eq!(decode_kit_code(&padded, &vault_id, 0).unwrap_err(), KitCodeError::Mistyped);
+        assert_eq!(
+            decode_kit_code(&padded, &vault_id, 0).unwrap_err(),
+            KitCodeError::Mistyped
+        );
 
         // Another vault.
         let mut other_vault = vault_id;
         other_vault[1] ^= 1;
-        assert_eq!(decode_kit_code(&code, &other_vault, 0).unwrap_err(), KitCodeError::WrongVault);
+        assert_eq!(
+            decode_kit_code(&code, &other_vault, 0).unwrap_err(),
+            KitCodeError::WrongVault
+        );
         // Only the first two bytes of vault_id are in the code.
         let mut same_prefix = vault_id;
         same_prefix[2] ^= 1;
         assert!(decode_kit_code(&code, &same_prefix, 0).is_ok());
 
         // An older kit.
-        assert_eq!(decode_kit_code(&code, &vault_id, epoch + 1).unwrap_err(), KitCodeError::OlderKit);
+        assert_eq!(
+            decode_kit_code(&code, &vault_id, epoch + 1).unwrap_err(),
+            KitCodeError::OlderKit
+        );
     }
 
     #[test]
     fn kit_code_every_single_substitution_is_caught() {
         let (r, vault_id, epoch) = sample_kit();
-        let code: Vec<char> = encode_kit_code(&r, epoch, &vault_id).replace('-', "").chars().collect();
+        let code: Vec<char> = encode_kit_code(&r, epoch, &vault_id)
+            .replace('-', "")
+            .chars()
+            .collect();
         let mut caught = 0;
         for i in 0..code.len() {
             for &replacement in KIT_ALPHABET.iter() {
@@ -1583,7 +1895,10 @@ mod tests {
                 let mut typo = code.clone();
                 typo[i] = replacement;
                 let typo: String = typo.iter().collect();
-                assert!(decode_kit_code(&typo, &vault_id, 0).is_err(), "position {i}");
+                assert!(
+                    decode_kit_code(&typo, &vault_id, 0).is_err(),
+                    "position {i}"
+                );
                 caught += 1;
             }
         }

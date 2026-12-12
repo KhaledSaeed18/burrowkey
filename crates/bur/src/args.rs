@@ -112,13 +112,18 @@ pub fn parse(args: &[OsString], flags: &[Flag], cmd: &str, command_line: bool) -
                 Some((n, v)) => (n, Some(v.to_owned())),
                 None => (body, None),
             };
-            let f = flags.iter().find(|f| f.long == name).ok_or_else(|| unknown(&a))?;
+            let f = flags
+                .iter()
+                .find(|f| f.long == name)
+                .ok_or_else(|| unknown(&a))?;
             if f.takes_value {
                 let v = match inline {
                     Some(v) => v,
                     None => {
                         let next = args.get(i).ok_or_else(|| {
-                            CliError::usage(format!("--{name} needs a value. See `bur {cmd} --help`."))
+                            CliError::usage(format!(
+                                "--{name} needs a value. See `bur {cmd} --help`."
+                            ))
                         })?;
                         i += 1;
                         utf8(next, cmd)?
@@ -182,7 +187,15 @@ mod tests {
     #[test]
     fn long_short_and_values() {
         let p = parse(
-            &os(&["github", "-c", "--project=myapp", "--set", "A", "--set=B", "password"]),
+            &os(&[
+                "github",
+                "-c",
+                "--project=myapp",
+                "--set",
+                "A",
+                "--set=B",
+                "password",
+            ]),
             FLAGS,
             "get",
             false,
@@ -206,7 +219,10 @@ mod tests {
 
     #[test]
     fn errors() {
-        assert_eq!(parse(&os(&["--nope"]), FLAGS, "x", false).unwrap_err().code, 2);
+        assert_eq!(
+            parse(&os(&["--nope"]), FLAGS, "x", false).unwrap_err().code,
+            2
+        );
         assert_eq!(parse(&os(&["-z"]), FLAGS, "x", false).unwrap_err().code, 2);
         assert!(parse(&os(&["--project"]), FLAGS, "x", false).is_err());
         assert!(parse(&os(&["--copy=1"]), FLAGS, "x", false).is_err());

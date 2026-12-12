@@ -69,11 +69,9 @@ pub fn inspect<V: Storage, L: Storage, D: DeviceSealer>(
                 started_at: p.started_at,
             },
             (JournalKind::Restore, false) => match lenient_hwm(&local)? {
-                h if journal::may_undo_restore(&p, h.as_ref()) => {
-                    Inspection::RestoreNotCommitted {
-                        started_at: p.started_at,
-                    }
-                }
+                h if journal::may_undo_restore(&p, h.as_ref()) => Inspection::RestoreNotCommitted {
+                    started_at: p.started_at,
+                },
                 _ => Inspection::PendingChangeDamaged,
             },
         });

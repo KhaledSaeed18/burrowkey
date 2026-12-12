@@ -104,7 +104,8 @@ impl<'p, V: Storage, L: Storage, D: DeviceSealer> Vault<'p, V, L, D> {
             }
         };
 
-        finish(parts, &device, &key, &s, &m, 1, false).map_err(|_| VaultError::ChangeInterrupted)?;
+        finish(parts, &device, &key, &s, &m, 1, false)
+            .map_err(|_| VaultError::ChangeInterrupted)?;
         Ok(Vault {
             parts,
             session: Session {

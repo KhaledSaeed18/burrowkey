@@ -26,12 +26,18 @@ extern "C" fn on_stop(_: libc::c_int) {
 
 fn pb(cmd: &str) -> Command {
     let mut c = Command::new(cmd);
-    c.env_clear().env("LANG", "en_US.UTF-8").env("LC_CTYPE", "UTF-8");
+    c.env_clear()
+        .env("LANG", "en_US.UTF-8")
+        .env("LC_CTYPE", "UTF-8");
     c
 }
 
 fn copy(value: &[u8]) -> Result<()> {
-    let fail = |e: std::io::Error| CliError::fail(format!("Could not use the clipboard (/usr/bin/pbcopy): {e}."));
+    let fail = |e: std::io::Error| {
+        CliError::fail(format!(
+            "Could not use the clipboard (/usr/bin/pbcopy): {e}."
+        ))
+    };
     let mut child = pb("/usr/bin/pbcopy")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -42,7 +48,9 @@ fn copy(value: &[u8]) -> Result<()> {
     }
     let status = child.wait().map_err(fail)?;
     if !status.success() {
-        return Err(CliError::fail("Could not use the clipboard (/usr/bin/pbcopy failed)."));
+        return Err(CliError::fail(
+            "Could not use the clipboard (/usr/bin/pbcopy failed).",
+        ));
     }
     Ok(())
 }

@@ -96,9 +96,13 @@ fn recheck_at(b: &mut [u8], at: usize) {
 fn wrapped_key_byte(b: &[u8]) -> Option<usize> {
     let rep = layout(b).rep;
     let r = &b[rep.clone()];
-    let at = r.windows(5).position(|w| w == [0x0c, 0x02, b'w', b'k', 0x04])?;
+    let at = r
+        .windows(5)
+        .position(|w| w == [0x0c, 0x02, b'w', b'k', 0x04])?;
     let len = usize::from(*r.get(at + 5)?);
-    (8..0x80).contains(&len).then(|| rep.start + at + 6 + len / 2)
+    (8..0x80)
+        .contains(&len)
+        .then(|| rep.start + at + 6 + len / 2)
 }
 
 fn expect_unavailable(s: &SecureEnclaveSealer, blob: &[u8], reason: Reason) -> SeError {
@@ -166,7 +170,9 @@ fn round_trip_without_access_control() {
 fn a_flipped_bit_in_any_region_is_detected() {
     require_enclave!();
     let s = sealer();
-    let blob = s.seal_class(Class::Unprotected, b"the vault key, 32 bytes long....").unwrap();
+    let blob = s
+        .seal_class(Class::Unprotected, b"the vault key, 32 bytes long....")
+        .unwrap();
     let l = layout(&blob);
     let header_regions = [
         ("version", 0),
@@ -175,7 +181,10 @@ fn a_flipped_bit_in_any_region_is_detected() {
         ("key blob length", l.rep_len + 1),
         ("key blob, first byte", l.rep.start),
         ("key blob, public key", l.rep.start + 50),
-        ("key blob, wrapped key", wrapped_key_byte(&blob).unwrap_or(l.rep.start + 140)),
+        (
+            "key blob, wrapped key",
+            wrapped_key_byte(&blob).unwrap_or(l.rep.start + 140),
+        ),
         ("key blob, last byte", l.rep.end - 1),
         ("ephemeral key, prefix", l.eph.start),
         ("ephemeral key", l.eph.start + 30),
@@ -185,7 +194,10 @@ fn a_flipped_bit_in_any_region_is_detected() {
     for (name, at) in header_regions {
         let mut bad = blob.clone();
         bad[at] ^= 0x01;
-        assert!(blob::parse(&bad).is_none(), "{name}: header damage found at parse");
+        assert!(
+            blob::parse(&bad).is_none(),
+            "{name}: header damage found at parse"
+        );
         assert!(!s.key_present(&bad), "{name}");
         let e = expect_unavailable(&s, &bad, Reason::Malformed);
         assert_eq!(e.os, None, "{name}: refused before reaching the OS");
@@ -201,7 +213,14 @@ fn a_flipped_bit_in_any_region_is_detected() {
         assert!(s.key_present(&bad), "{name}");
         expect_unavailable(&s, &bad, Reason::NotAuthentic);
     }
-    for cut in [0, 1, 3, l.rep.start + 10, l.check.end - 1, l.check.end + TAG_LEN - 1] {
+    for cut in [
+        0,
+        1,
+        3,
+        l.rep.start + 10,
+        l.check.end - 1,
+        l.check.end + TAG_LEN - 1,
+    ] {
         assert!(blob::parse(&blob[..cut]).is_none(), "cut at {cut}");
         expect_unavailable(&s, &blob[..cut], Reason::Malformed);
     }
@@ -264,7 +283,11 @@ fn forged_headers_with_a_valid_check_fail_closed() {
     recheck(&mut bad);
     assert!(!s.key_present(&bad));
     let e = expect_unavailable(&s, &bad, Reason::Os(Status::KeyInvalid));
-    assert_eq!(e.os.map(|o| o.domain), Some(OsDomain::CryptoTokenKit), "{e}");
+    assert_eq!(
+        e.os.map(|o| o.domain),
+        Some(OsDomain::CryptoTokenKit),
+        "{e}"
+    );
 }
 
 #[test]
@@ -282,7 +305,10 @@ fn a_presence_key_from_another_enclave_is_absent_and_refused_before_any_prompt()
     let t = Instant::now();
     // Checked first: were it true, the open below would prompt.
     assert!(!s.key_present(&bad));
-    assert_eq!(DeviceSealer::open(&s, &bad).unwrap_err(), SealError::KeyUnavailable);
+    assert_eq!(
+        DeviceSealer::open(&s, &bad).unwrap_err(),
+        SealError::KeyUnavailable
+    );
     assert!(t.elapsed() < NO_PROMPT);
     let e = s.last_error().unwrap();
     assert_eq!(e.reason, Reason::Os(Status::KeyInvalid), "{e}");
@@ -318,7 +344,9 @@ fn malformed_blobs_are_unavailable() {
     let s = sealer();
     let good = s.seal_class(Class::Unprotected, b"x").unwrap();
     let l = layout(&good);
-    let test_sealer_blob = InsecureTestSealer::new().seal(Access::Presence, b"x").unwrap();
+    let test_sealer_blob = InsecureTestSealer::new()
+        .seal(Access::Presence, b"x")
+        .unwrap();
     let mut cases: Vec<(&str, Vec<u8>)> = vec![
         ("empty", vec![]),
         ("one byte", vec![1]),
@@ -333,7 +361,9 @@ fn malformed_blobs_are_unavailable() {
     };
     forged("version 2", &|b| b[0] = 2);
     forged("unknown access class", &|b| b[1] = 3);
-    forged("key blob length 0", &|b| b[l.rep_len..l.rep_len + 2].copy_from_slice(&[0, 0]));
+    forged("key blob length 0", &|b| {
+        b[l.rep_len..l.rep_len + 2].copy_from_slice(&[0, 0])
+    });
     forged("key blob length past the end", &|b| {
         b[l.rep_len..l.rep_len + 2].copy_from_slice(&[0x0f, 0xff])
     });
@@ -342,7 +372,10 @@ fn malformed_blobs_are_unavailable() {
         assert!(blob::parse(blob).is_none(), "{name}");
         assert!(!s.key_present(blob), "{name}");
         let e = expect_unavailable(&s, blob, Reason::Malformed);
-        assert_eq!(DeviceSealer::open(&s, blob).unwrap_err(), SealError::KeyUnavailable);
+        assert_eq!(
+            DeviceSealer::open(&s, blob).unwrap_err(),
+            SealError::KeyUnavailable
+        );
         assert_eq!(s.last_error(), Some(e));
     }
 }
@@ -354,7 +387,10 @@ fn the_header_check_covers_every_header_byte() {
     let mut eph = [0x11; PUB_LEN];
     eph[0] = 0x04;
     let nonce = [0x22; NONCE_LEN];
-    for (class, bio) in [(Class::Presence, &[][..]), (Class::Biometry, &[0x33; 32][..])] {
+    for (class, bio) in [
+        (Class::Presence, &[][..]),
+        (Class::Biometry, &[0x33; 32][..]),
+    ] {
         let mut blob = blob::header(class, bio, &rep, &eph, &nonce).unwrap();
         let header_len = blob.len();
         blob.extend_from_slice(&[0x44; 32 + TAG_LEN]);
@@ -363,7 +399,10 @@ fn the_header_check_covers_every_header_byte() {
             for bit in [0x01, 0x80] {
                 let mut bad = blob.clone();
                 bad[at] ^= bit;
-                assert!(blob::parse(&bad).is_none(), "{class:?}: byte {at} bit {bit:#x}");
+                assert!(
+                    blob::parse(&bad).is_none(),
+                    "{class:?}: byte {at} bit {bit:#x}"
+                );
             }
         }
     }
@@ -374,13 +413,27 @@ fn the_header_check_covers_every_header_byte() {
 fn error_mapping() {
     use Status::*;
     let both = |status: Status, kind: SealError| {
-        assert_eq!(open_kind(status, Class::Presence), kind, "{status:?} presence");
-        assert_eq!(open_kind(status, Class::Biometry), kind, "{status:?} biometry");
+        assert_eq!(
+            open_kind(status, Class::Presence),
+            kind,
+            "{status:?} presence"
+        );
+        assert_eq!(
+            open_kind(status, Class::Biometry),
+            kind,
+            "{status:?} biometry"
+        );
     };
     both(KeyInvalid, SealError::KeyUnavailable);
     both(NoSecureEnclave, SealError::KeyUnavailable);
     both(BadInput, SealError::KeyUnavailable);
-    for s in [UserCancel, SystemCancel, AuthFailed, UserFallback, NotInteractive] {
+    for s in [
+        UserCancel,
+        SystemCancel,
+        AuthFailed,
+        UserFallback,
+        NotInteractive,
+    ] {
         both(s, SealError::Cancelled);
     }
     for s in [InvalidContext, Timeout, Other, BufferTooSmall] {
@@ -390,18 +443,37 @@ fn error_mapping() {
     // (the core shows "Touch ID unavailable" and keeps the identity).
     for s in [BiometryNotAvailable, BiometryNotEnrolled, BiometryLockout] {
         assert_eq!(open_kind(s, Class::Presence), SealError::Cancelled, "{s:?}");
-        assert_eq!(open_kind(s, Class::Biometry), SealError::KeyUnavailable, "{s:?}");
+        assert_eq!(
+            open_kind(s, Class::Biometry),
+            SealError::KeyUnavailable,
+            "{s:?}"
+        );
     }
-    assert_eq!(open_kind(PasscodeNotSet, Class::Presence), SealError::Failed);
+    assert_eq!(
+        open_kind(PasscodeNotSet, Class::Presence),
+        SealError::Failed
+    );
 
     let f = |status, domain: Option<OsDomain>| Failure {
         status,
         os: domain.map(|domain| OsCode { domain, code: 0 }),
     };
-    assert!(probe_shows_key(&f(AuthRequired, Some(OsDomain::LocalAuthentication))));
-    assert!(probe_shows_key(&f(AuthRequired, Some(OsDomain::CryptoTokenKit))));
-    assert!(probe_shows_key(&f(BiometryLockout, Some(OsDomain::LocalAuthentication))));
-    assert!(!probe_shows_key(&f(KeyInvalid, Some(OsDomain::CryptoTokenKit))));
+    assert!(probe_shows_key(&f(
+        AuthRequired,
+        Some(OsDomain::LocalAuthentication)
+    )));
+    assert!(probe_shows_key(&f(
+        AuthRequired,
+        Some(OsDomain::CryptoTokenKit)
+    )));
+    assert!(probe_shows_key(&f(
+        BiometryLockout,
+        Some(OsDomain::LocalAuthentication)
+    )));
+    assert!(!probe_shows_key(&f(
+        KeyInvalid,
+        Some(OsDomain::CryptoTokenKit)
+    )));
     assert!(!probe_shows_key(&f(Timeout, None)));
     assert!(!probe_shows_key(&f(Other, Some(OsDomain::OsStatus))));
 }

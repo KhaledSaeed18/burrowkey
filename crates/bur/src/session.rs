@@ -74,7 +74,8 @@ pub fn parts_for<D: DeviceSealer>(
     sealer: impl FnOnce(&Path, &VaultId) -> Result<D>,
 ) -> Result<Parts<DiskStorage, DiskStorage, D>> {
     let sealer = sealer(&paths.base, &id)?;
-    let vault_tree = DiskStorage::open_or_create(&paths.vault_tree(&id)).map_err(CliError::from_fs)?;
+    let vault_tree =
+        DiskStorage::open_or_create(&paths.vault_tree(&id)).map_err(CliError::from_fs)?;
     let local_path = paths.local_tree(&id);
     let local_tree = DiskStorage::open_or_create(&local_path).map_err(CliError::from_fs)?;
     device::exclude_from_backup(&local_path);
@@ -88,9 +89,7 @@ pub fn parts_for<D: DeviceSealer>(
 }
 
 /// The vault on this Mac, ready to open.
-pub fn load<D: DeviceSealer>(
-    sealer: impl FnOnce(&Path, &VaultId) -> Result<D>,
-) -> Result<Ctx<D>> {
+pub fn load<D: DeviceSealer>(sealer: impl FnOnce(&Path, &VaultId) -> Result<D>) -> Result<Ctx<D>> {
     warn_if_insecure();
     let paths = Paths::locate()?;
     let id = paths
@@ -134,10 +133,12 @@ pub fn open_with<'p, D: DeviceSealer>(
         Inspection::NoVault => return Err(VaultError::NoVault.into()),
         Inspection::CreationIncomplete => {
             // The open deletes both trees and reports it.
-            return Err(match Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now())) {
-                Err(e) => e.into(),
-                Ok(_) => VaultError::CreationIncomplete.into(),
-            });
+            return Err(
+                match Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now())) {
+                    Err(e) => e.into(),
+                    Ok(_) => VaultError::CreationIncomplete.into(),
+                },
+            );
         }
         Inspection::PendingChangeDamaged => return Err(VaultError::PendingChangeDamaged.into()),
         Inspection::LocalStateDamaged => {
@@ -161,7 +162,10 @@ pub fn open_with<'p, D: DeviceSealer>(
                 Want::Password
             }
         }
-        Inspection::ChangeCommitted { started_at, new_kit } => {
+        Inspection::ChangeCommitted {
+            started_at,
+            new_kit,
+        } => {
             p.show(&format!(
                 "Your credentials changed on {}: use the new password{}.\n",
                 time::format_local(started_at),
@@ -169,7 +173,10 @@ pub fn open_with<'p, D: DeviceSealer>(
             ))?;
             Want::Password
         }
-        Inspection::ChangeNotCommitted { started_at, new_kit } => {
+        Inspection::ChangeNotCommitted {
+            started_at,
+            new_kit,
+        } => {
             p.show(&format!(
                 "A credential change started on {} did not complete: use your previous password{}.\n",
                 time::format_local(started_at),
@@ -256,13 +263,16 @@ pub fn open_with<'p, D: DeviceSealer>(
             (Want::TouchId, VaultError::TouchIdUnavailable | VaultError::NeedsPasswordOrKit) => {
                 want = Want::Password;
             }
-            (Want::TouchId | Want::Password, VaultError::NeedsKitCode(_) | VaultError::ReKeyedElsewhere)
-                if !single =>
-            {
+            (
+                Want::TouchId | Want::Password,
+                VaultError::NeedsKitCode(_) | VaultError::ReKeyedElsewhere,
+            ) if !single => {
                 p.show(&format!("{}\n", vault_sentence(&e)))?;
                 want = Want::Kit;
             }
-            (Want::Password, VaultError::WrongCredentialsOrDamaged) if !single && pw_tries < ATTEMPTS => {
+            (Want::Password, VaultError::WrongCredentialsOrDamaged)
+                if !single && pw_tries < ATTEMPTS =>
+            {
                 p.show("Wrong password or damaged vault. Try again, or press Enter on an empty line to use your Emergency Kit code.\n")?;
             }
             (Want::Kit, VaultError::KitCode(k))
@@ -270,12 +280,16 @@ pub fn open_with<'p, D: DeviceSealer>(
                     && kit_tries < ATTEMPTS
                     && matches!(
                         k,
-                        KitCodeError::Mistyped | KitCodeError::WrongLength | KitCodeError::InvalidCharacter
+                        KitCodeError::Mistyped
+                            | KitCodeError::WrongLength
+                            | KitCodeError::InvalidCharacter
                     ) =>
             {
                 p.show(&format!("{} Try again.\n", kit_sentence(*k)))?;
             }
-            (Want::Kit, VaultError::WrongCredentialsOrDamaged) if !single && kit_tries < ATTEMPTS => {
+            (Want::Kit, VaultError::WrongCredentialsOrDamaged)
+                if !single && kit_tries < ATTEMPTS =>
+            {
                 p.show("Wrong kit code or damaged vault. Try again.\n")?;
             }
             _ => return Err(e.into()),
