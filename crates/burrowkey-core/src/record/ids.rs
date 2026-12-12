@@ -17,7 +17,6 @@ macro_rules! byte_id {
             /// Length in bytes.
             pub const LEN: usize = $len;
 
-            /// The raw bytes.
             pub fn as_bytes(&self) -> &[u8; $len] {
                 &self.0
             }

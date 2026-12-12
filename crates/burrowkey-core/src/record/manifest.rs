@@ -44,8 +44,6 @@ const OVERVIEW_KEYS: [&str; 7] = [
     "field_names",
 ];
 
-// ------------------------------------------------------------------ adopted_from
-
 /// `{ device_id, gen, hash }`: the manifest a device took over (§11.4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptedFrom {
@@ -91,8 +89,6 @@ impl AdoptedFrom {
         b.finish(&self.unknown)
     }
 }
-
-// ------------------------------------------------------------------ heads and history
 
 /// `{ rev_id, object_hash, vv, tombstone }`: a current revision of an item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,8 +184,6 @@ impl HistoryEntry {
         b.finish(&self.unknown)
     }
 }
-
-// ------------------------------------------------------------------ overview
 
 /// `{ type, title, project?, environment?, tags[], url_host?, field_names[] }`:
 /// what listing and search read (§7). Never holds a field value.
@@ -321,8 +315,6 @@ impl fmt::Debug for Overview {
             .finish()
     }
 }
-
-// ------------------------------------------------------------------ entries
 
 /// One item in a manifest.
 ///
@@ -480,8 +472,6 @@ impl Entry {
     }
 }
 
-// ------------------------------------------------------------------ body
-
 /// The body of a manifest (§7).
 ///
 /// `min_reader` is not stored: a body that decodes has `min_reader` 1, and
@@ -552,7 +542,7 @@ impl ManifestBody {
     /// each record byte-identical, so only `object_hash` changes.
     /// `new_hash` is asked once for every head and every history revision;
     /// if it has no answer for one, the result is `None`, because a re-key
-    /// must never drop a revision (review 10, N17). Everything else, unknown
+    /// must never drop a revision. Everything else, unknown
     /// keys included, is kept; the caller sets `prev_manifest`,
     /// `header_hash` and `written_at`.
     pub fn with_object_hashes(
@@ -744,8 +734,6 @@ impl ManifestBody {
     }
 }
 
-// ------------------------------------------------------------------ url_host
-
 /// The host of a URL as stored in an overview, or `None` when in doubt.
 ///
 /// Deliberately conservative, without a URL library: ASCII only (no
@@ -863,7 +851,7 @@ mod tests {
                 .map(|(_, h)| h)
         });
         assert_eq!(back.unwrap(), b);
-        // A revision without an answer: no body (review 10, N17).
+        // A revision without an answer: no body.
         let first = b.entries()[0].heads[0].rev_id;
         assert!(b
             .with_object_hashes(|_, rev| (rev != first).then_some(hash(1)))
@@ -968,8 +956,6 @@ mod tests {
         assert!(b.entry(&item_id(3)).is_none());
     }
 
-    // ---- editing the encoded form
-
     fn decode_edited(edit: impl FnOnce(&mut Value)) -> Result<ManifestBody, Error> {
         let mut v = vector_body().to_value();
         edit(&mut v);
@@ -1058,7 +1044,6 @@ mod tests {
             let r = ManifestBody::from_cbor_bytes(&cbor::encode(&v).unwrap());
             assert_eq!(r, Err(Error::MissingKey(loc("adopted_from", key))));
         }
-        // Optional keys.
         assert!(decode_edited(|v| remove(v, "prev_manifest")).is_ok());
         assert!(decode_edited(|v| remove(get(entry(v, 0), "overview"), "url_host")).is_ok());
     }

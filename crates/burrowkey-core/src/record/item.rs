@@ -33,8 +33,6 @@ const FIELD_KEYS: [&str; 4] = ["fid", "name", "kind", "value"];
 /// The field kinds this version knows (PRODUCT §2).
 pub const KNOWN_FIELD_KINDS: [&str; 5] = ["text", "secret", "url", "otp", "file"];
 
-// ------------------------------------------------------------------ values
-
 /// A field's kind and value together, so a kind can never carry the wrong
 /// type of value. The contents are wiped on drop and never printed.
 #[derive(Clone, PartialEq, Eq)]
@@ -198,8 +196,6 @@ impl fmt::Debug for FieldValue {
     }
 }
 
-// ------------------------------------------------------------------ fields
-
 /// `{ fid, name, kind, value }`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Field {
@@ -277,8 +273,6 @@ impl fmt::Debug for Field {
             .finish()
     }
 }
-
-// ------------------------------------------------------------------ items
 
 /// `{ type, title, project?, environment?, tags[], fields[] }` (§6, PRODUCT §2).
 ///
@@ -470,8 +464,6 @@ impl fmt::Debug for Item {
             .finish()
     }
 }
-
-// ------------------------------------------------------------------ records
 
 /// The record of an item revision (FORMAT §6).
 ///
@@ -760,8 +752,6 @@ mod tests {
                 .is_tombstone()
         );
     }
-
-    // ---- editing the encoded form
 
     fn field(v: &mut Value, i: usize) -> &mut Value {
         elem(get(get(v, "item"), "fields"), i)

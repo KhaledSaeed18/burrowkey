@@ -883,8 +883,6 @@ mod tests {
         assert!(!UpdateError::TooManyHeads.to_string().is_empty());
     }
 
-    // ---- random sequences of operations
-
     #[derive(Debug, Clone)]
     enum Op {
         Create,

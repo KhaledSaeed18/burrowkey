@@ -79,8 +79,6 @@ pub use manifest::{
 pub use update::{Base, NewRevision, Planned, UpdateError};
 pub use vv::{CounterOverflow, VersionVector, VvOrder};
 
-// ---------------------------------------------------------------- limits
-
 /// Largest encoded record. An object file is at most 16 MiB (§6, §12) and
 /// spends 69 bytes on its prefix, 16 on the tag and 4 on `len`; padding may
 /// make the real limit lower, which the object layer enforces.

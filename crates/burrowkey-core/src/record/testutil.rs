@@ -76,8 +76,6 @@ pub(crate) fn unknown(pairs: Vec<(String, Value)>) -> UnknownKeys {
     )
 }
 
-// ---------------------------------------------------------------- editing encoded values
-
 pub(crate) fn text(s: &str) -> Value {
     Value::Text(s.into())
 }
@@ -118,8 +116,6 @@ macro_rules! with_unknown {
         v
     }};
 }
-
-// ---------------------------------------------------------------- strategies
 
 fn arb_scalar() -> impl Strategy<Value = Value> {
     prop_oneof![

@@ -144,8 +144,6 @@ impl VersionVector {
         }
     }
 
-    // ---- CBOR: a map from 16-byte device IDs to unsigned counters.
-
     pub(super) fn to_value(&self) -> Value {
         Value::Map(
             self.0
@@ -290,8 +288,6 @@ mod tests {
             Err(Error::WrongType(at))
         );
     }
-
-    // ---- lattice laws
 
     fn arb_vv() -> impl Strategy<Value = VersionVector> {
         // Few devices and small counters, so equal and comparable pairs occur.
