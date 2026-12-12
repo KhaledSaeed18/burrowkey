@@ -14,7 +14,7 @@ use crate::errors::{CliError, Result};
 use crate::model::{self, Addr, Kind, Scope};
 use crate::session::{self, Ctx, OpenVault};
 use crate::term::{self, Prompter, MAX_VALUE};
-use crate::{clipboard, gen, paths, time, totp};
+use crate::{clipboard, editor, gen, paths, time, totp};
 
 pub type Sealer<D> = fn(&Path, &VaultId) -> Result<D>;
 
@@ -164,6 +164,22 @@ fn otp_warning(item: &Item) {
     }
 }
 
+/// Whether a field is the text of a note, which is written in the editor.
+fn is_note_body(item_type: &str, field: &str, kind: Kind) -> bool {
+    item_type == "note" && field == "body" && kind == Kind::Secret
+}
+
+/// A note's text after a pass through the editor; empty cancels the edit.
+fn edit_note_body(current: &str) -> Result<Zeroizing<String>> {
+    let body = editor::edit(current)?;
+    if body.is_empty() {
+        return Err(CliError::fail(
+            "The note came back empty, so nothing changed. To remove its text, use --unset body.",
+        ));
+    }
+    Ok(body)
+}
+
 /// `--words N`, which only means something with `--generate`.
 fn words_arg(a: &Parsed, generate: bool) -> Result<Option<usize>> {
     match a.value("words") {
@@ -190,7 +206,9 @@ NAME is `title`, or `project/title` to put it in a project. An env item is
 always `project/environment`, for example `myapp/dev`.
 
 Values are never arguments: they are asked for with a hidden prompt, read
-from stdin, or read from a file.
+from stdin, or read from a file. A note is written in your editor ($VISUAL,
+else $EDITOR, else vi) on a private temporary file that is removed
+afterwards; saving it empty cancels.
 
 Options:
   -p, --project NAME    Put the item in this project (same as NAME = project/title)
@@ -212,6 +230,7 @@ Examples:
   bur add env myapp/staging --from myapp/dev
   bur add ssh prod-deploy --file private=~/.ssh/id_deploy --file public=~/.ssh/id_deploy.pub
   bur add file myapp/gcp-key --file key.json=./service-account.json
+  bur add note home-wifi                  # opens your editor
   echo 'Network: home, WPA2' | bur add note home-wifi --stdin
 ";
 
@@ -371,13 +390,14 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
             ));
         }
         if ty == "note" {
-            let body = p.hidden("body (hidden; use --stdin for several lines): ")?;
-            if !body.is_empty() {
-                item.fields.push(model::new_field(
-                    "body",
-                    Kind::Secret.value(body.to_string()),
-                )?);
+            let body = editor::edit("")?;
+            if body.is_empty() {
+                return Err(CliError::fail("The note is empty. Nothing was saved."));
             }
+            item.fields.push(model::new_field(
+                "body",
+                Kind::Secret.value(body.to_string()),
+            )?);
         }
     }
     for (name, bytes) in files {
@@ -774,7 +794,9 @@ pub const EDIT_HELP: &str = "\
 Usage: bur edit NAME [options]
 
 Changes an item; the previous version stays in its history. Without options,
-asks field by field: Enter keeps the current value.
+asks field by field: Enter keeps the current value. A note's body opens in
+your editor ($VISUAL, else $EDITOR, else vi) on a private temporary file
+that is removed afterwards; saving it empty or unchanged changes nothing.
 
 Options:
       --set FIELD       Set a field, asking for the value (repeatable); adds it
@@ -796,6 +818,7 @@ Examples:
   bur edit github --set password --generate
   bur edit github --set password --generate --words 6
   bur edit github --set otp            # adds a TOTP seed (base32 or otpauth:// URI)
+  bur edit home-wifi                   # a note: opens its body in your editor
 ";
 
 const EDIT_FLAGS: &[Flag] = &[
@@ -881,6 +904,13 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
                 Some(k) => k,
                 None => continue,
             };
+            if is_note_body(&ty, &name, kind) {
+                let current =
+                    Zeroizing::new(item.fields[i].value.as_text().unwrap_or("").to_owned());
+                let body = edit_note_body(&current)?;
+                item.fields[i].value = kind.value(body.to_string());
+                continue;
+            }
             let hint = match (&item.fields[i].value, kind) {
                 (v, Kind::Text | Kind::Url) => format!(" [{}]", v.as_text().unwrap_or("")),
                 _ => " [hidden; Enter keeps]".to_owned(),
@@ -918,6 +948,9 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
             let (value, what) = gen::generate(words)?;
             eprintln!("Generated a {what} value for {name}.");
             value
+        } else if is_note_body(&ty, name, kind) {
+            let current = item.field(name).and_then(|f| f.value.as_text());
+            edit_note_body(current.unwrap_or(""))?
         } else {
             ask_value(&mut p, name, kind, "")?
         };

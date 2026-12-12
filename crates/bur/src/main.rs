@@ -20,6 +20,7 @@ mod cmd_key;
 mod cmd_run;
 mod device;
 mod dotenv;
+mod editor;
 mod errors;
 mod gen;
 mod harden;
@@ -74,7 +75,8 @@ Names: an item is `title`, or `project/title` when it belongs to a project. A
 project's variables for one environment are the env item `project/env`, for
 example `myapp/dev`. Matching is always exact.
 
-Values are never arguments: they come from a hidden prompt, --stdin or --file.
+Values are never arguments: they come from a hidden prompt, --stdin, --file,
+or (for a note) your editor.
 
 Run `bur COMMAND --help` for details. Exit status: 0 success, 1 failure,
 2 wrong usage; `run` returns the command's own status.
