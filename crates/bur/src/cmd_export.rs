@@ -1,6 +1,5 @@
 //! `bur export --plain FILE`: every current item, every secret in clear
-//! text, as JSON (the escape hatch of PRODUCT §5). The encrypted archive
-//! (`bur export FILE`) is not in this build.
+//! text, as JSON (the escape hatch of PRODUCT §5).
 //!
 //! The JSON is written by hand (the CLI has no serde): strings are escaped
 //! as RFC 8259 requires, and file contents are base64 (RFC 4648, with
@@ -51,8 +50,7 @@ The JSON (UTF-8):
   base64; fields of a kind this version does not know carry \"encoding\":
   \"cbor-base64\". Deleted items and older revisions are not exported.
 
-`bur export FILE` (an encrypted archive) is not available in this build;
-`bur backup DIR` makes an encrypted copy of the vault.
+For an encrypted copy of the vault, use `bur backup DIR`.
 ";
 
 const FLAGS: &[Flag] = &[flag("plain", None)];
@@ -68,7 +66,7 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     };
     if !a.has("plain") {
         return Err(CliError::fail(
-            "`bur export FILE` (an encrypted archive) is not available in this build of burrowkey. Nothing was changed; `bur backup DIR` makes an encrypted copy, and `bur export --plain FILE` writes clear text.",
+            "`bur export` writes clear text only, and needs --plain to say so: `bur export --plain FILE`. Nothing was written. For an encrypted copy, use `bur backup DIR`.",
         ));
     }
     let path = expand_tilde(file)?;

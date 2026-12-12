@@ -226,11 +226,13 @@ fn help_and_usage_need_no_vault() {
     assert_eq!(r.code, Some(2));
     assert!(r.err.contains("Unknown option --value"));
     // Not implemented yet: said plainly, non-zero.
-    for args in [&["export", "v.bkx"][..], &["gc"]] {
-        let r = h.run(args, "");
-        assert_eq!(r.code, Some(1), "{args:?}");
-        assert!(r.err.contains("not available in this build"), "{}", r.err);
-    }
+    let r = h.run(&["gc"], "");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("not available in this build"), "{}", r.err);
+    // Export is clear text only, and has to be asked for by name.
+    let r = h.run(&["export", "v.json"], "");
+    assert_eq!(r.code, Some(1));
+    assert!(r.err.contains("--plain"), "{}", r.err);
     let r = h.run(&["ls"], "");
     assert_eq!(r.code, Some(1));
     assert!(r.err.contains("bur init"), "{}", r.err);
