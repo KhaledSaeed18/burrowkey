@@ -95,6 +95,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
 
+Generated passphrases (`--generate --words N`) use the
+[EFF Large Wordlist for Passphrases](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases)
+by the Electronic Frontier Foundation, included unmodified in
+`crates/bur/data/eff_large_wordlist.txt` under the
+[Creative Commons Attribution 3.0 United States](https://creativecommons.org/licenses/by/3.0/us/)
+license.
+
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in this project by you, as defined in the Apache-2.0
 license, shall be licensed as above, without any additional terms or

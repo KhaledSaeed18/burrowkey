@@ -164,6 +164,15 @@ fn otp_warning(item: &Item) {
     }
 }
 
+/// `--words N`, which only means something with `--generate`.
+fn words_arg(a: &Parsed, generate: bool) -> Result<Option<usize>> {
+    match a.value("words") {
+        Some(_) if !generate => Err(CliError::usage("--words goes with --generate.")),
+        Some(n) => gen::parse_words(n).map(Some),
+        None => Ok(None),
+    }
+}
+
 /// Asks for one field's value: visible for text and url, hidden otherwise.
 fn ask_value(p: &mut Prompter, name: &str, kind: Kind, hint: &str) -> Result<Zeroizing<String>> {
     let prompt = format!("{name}{hint}: ");
@@ -188,6 +197,8 @@ Options:
       --stdin           Read the main secret from stdin (one trailing newline is
                         removed); nothing else is asked
       --generate        Generate the password (login, database): 24 characters
+      --words N         With --generate: a passphrase of N words (5 to 32)
+                        joined by dashes, instead of 24 characters
       --file NAME=PATH  Store a file as field NAME (repeatable; up to 1 MiB each)
       --from ITEM       env only: copy the variable names of ITEM and ask only for
                         values that differ
@@ -196,6 +207,7 @@ Options:
 Examples:
   bur add login github                    # asks for username, password, url
   bur add login github --generate
+  bur add login github --generate --words 6
   pbpaste | bur add token openai --stdin
   bur add env myapp/staging --from myapp/dev
   bur add ssh prod-deploy --file private=~/.ssh/id_deploy --file public=~/.ssh/id_deploy.pub
@@ -207,6 +219,7 @@ const ADD_FLAGS: &[Flag] = &[
     opt("project", Some('p')),
     flag("stdin", None),
     flag("generate", None),
+    opt("words", None),
     opt("file", None),
     opt("from", None),
     opt("tag", None),
@@ -281,6 +294,7 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     if stdin && generate {
         return Err(CliError::usage("Use either --stdin or --generate."));
     }
+    let words = words_arg(&a, generate)?;
     if a.value("from").is_some() && !is_env {
         return Err(CliError::usage("--from is for env items."));
     }
@@ -336,8 +350,9 @@ pub fn add<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     } else {
         for spec in model::template(ty).iter().filter(|s| s.ask) {
             let value = if generate && Some(spec.name) == primary {
-                eprintln!("Generated a {}-character {}.", gen::LENGTH, spec.name);
-                gen::password()?
+                let (value, what) = gen::generate(words)?;
+                eprintln!("Generated a {what} {}.", spec.name);
+                value
             } else {
                 ask_value(&mut p, spec.name, spec.kind, " (Enter to skip)")?
             };
@@ -768,6 +783,8 @@ Options:
       --unset FIELD     Remove a field (repeatable)
       --stdin           With one --set: read the value from stdin
       --generate        With one --set: generate a 24-character password
+      --words N         With --generate: a passphrase of N words (5 to 32)
+                        joined by dashes, instead of 24 characters
       --file NAME=PATH  Set a file field from a file (repeatable)
       --tag TAG         Add a tag (repeatable)
       --untag TAG       Remove a tag (repeatable)
@@ -777,6 +794,7 @@ Examples:
   bur edit myapp/dev --set STRIPE_KEY
   bur edit myapp/dev --unset OLD_FLAG
   bur edit github --set password --generate
+  bur edit github --set password --generate --words 6
   bur edit github --set otp            # adds a TOTP seed (base32 or otpauth:// URI)
 ";
 
@@ -785,6 +803,7 @@ const EDIT_FLAGS: &[Flag] = &[
     opt("unset", None),
     flag("stdin", None),
     flag("generate", None),
+    opt("words", None),
     opt("file", None),
     opt("tag", None),
     opt("untag", None),
@@ -814,6 +833,7 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
     if stdin && generate {
         return Err(CliError::usage("Use either --stdin or --generate."));
     }
+    let words = words_arg(&a, generate)?;
     for n in sets.iter().chain(unsets.iter()) {
         model::check_field_name(n)?;
     }
@@ -895,8 +915,9 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
         let value = if let Some(v) = &stdin_value {
             v.clone()
         } else if generate {
-            eprintln!("Generated a {}-character value for {name}.", gen::LENGTH);
-            gen::password()?
+            let (value, what) = gen::generate(words)?;
+            eprintln!("Generated a {what} value for {name}.");
+            value
         } else {
             ask_value(&mut p, name, kind, "")?
         };
