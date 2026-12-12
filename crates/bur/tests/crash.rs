@@ -1,5 +1,6 @@
-//! `bur backup`, `bur restore DIR` and `bur restore --accept-older` killed
-//! at every change they make to disk, through the real binary.
+//! `bur backup`, `bur restore DIR`, `bur restore --accept-older` and a
+//! change that removes older saved states, killed at every change they
+//! make to disk, through the real binary.
 //!
 //! The build under test has crash points compiled into the disk storage
 //! (feature `test-crash-points`): `BUR_TEST_CRASH_AFTER=N` ends the process
@@ -261,6 +262,62 @@ fn restore_accept_older_killed_at_every_point() {
     });
     eprintln!("crash points: restore --accept-older {points}");
     assert!(points >= 20, "{points}");
+}
+
+#[test]
+fn a_change_that_removes_saved_states_killed_at_every_point() {
+    let h = Home::new();
+    let kit = h.init();
+    for i in 0..30 {
+        h.run(&["add", "token", &format!("t{i}"), "--stdin"], "x")
+            .ok();
+    }
+    let saved_states = |h: &Home| {
+        let vault = h.base().join("vaults").join(h.vault_id());
+        files_below(&vault.join("manifests")).len()
+    };
+    assert_eq!(saved_states(&h), 31);
+
+    let mut while_removing = 0;
+    let args = ["add", "token", "last", "--stdin"];
+    let points = every_crash_point(&h, &args, FIRST, |h, r, n| {
+        // The new saved state is the commit; the removals come after it.
+        let left = saved_states(h);
+        let saved = open(h, &["ls"], &kit, n).out.contains("last");
+        if saved {
+            assert!((16..=32).contains(&left), "point {n}: {left}");
+            assert_eq!(h.run(&["get", "last", "value"], "").out, FIRST);
+        } else {
+            assert_eq!(left, 31, "point {n}");
+        }
+        if r.code == Some(CRASHED) {
+            while_removing += u64::from(saved && left < 32);
+        } else {
+            assert!(saved && left == 16, "point {n}: {left}");
+        }
+        assert_clean(h, &kit, n);
+
+        // The changes that follow remove what the killed one left.
+        let mut fewest = left;
+        for i in 0..16 {
+            let r = h.run(&["add", "token", &format!("m{i}"), "--stdin"], "x");
+            assert_eq!(r.code, Some(0), "point {n}: {}", redact(&r.err));
+            assert!(!r.err.contains("not cleaned up"), "point {n}: {}", r.err);
+            let now = saved_states(h);
+            assert!(now < 32, "point {n}: {now}");
+            fewest = fewest.min(now);
+        }
+        assert_eq!(fewest, 16, "point {n}");
+        assert_clean(h, &kit, n);
+        assert_eq!(h.run(&["get", "t0", "value"], "").out, "x");
+    });
+    eprintln!(
+        "crash points: a change that removes saved states {points} ({while_removing} while removing)"
+    );
+    assert!(
+        points >= 20 && while_removing >= 10,
+        "{points} {while_removing}"
+    );
 }
 
 #[test]
