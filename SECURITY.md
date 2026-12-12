@@ -1,12 +1,13 @@
 # Security policy
 
-burrowkey is pre-release software. Its cryptographic design has not been
-reviewed by a cryptographer and its vault format is not frozen. Do not rely
-on it for secrets you cannot afford to lose or expose.
+burrowkey is early software. Its cryptographic design has not been reviewed
+by a cryptographer. Do not rely on it as the only copy of secrets you cannot
+afford to lose or expose. What it defends against, and what it does not, is
+in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Supported versions
 
-Only the latest commit on `main` is supported. There are no releases yet.
+Only the latest release and the latest commit on `main` are supported.
 
 ## Reporting a vulnerability
 
