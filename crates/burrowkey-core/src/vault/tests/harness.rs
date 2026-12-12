@@ -18,9 +18,12 @@
 //! 4. the recovery open shows the exact bytes of every record of the live
 //!    side, and a power loss right after it (nothing unsynced kept) leaves
 //!    the same side live; afterwards there is no journal, no `secret_key.next`, no staging
-//!    file, exactly the two copies of the current header; a commit
+//!    file, exactly the two copies of the current header; when the live
+//!    side has every object, `verify` finds nothing wrong; a commit
 //!    succeeds; a fresh open needs no repair; and after a re-key, the old
-//!    local tree with the old password does not open the vault.
+//!    local tree with the old password does not open the vault;
+//! 5. for `gc`, running it again on the recovered world finishes it: the
+//!    new side is live, `verify` finds nothing wrong and nothing unnamed.
 //!
 //! Level 2: for a fixed sample of level-1 cases, the recovery open is itself
 //! crashed at every one of its steps (crash modes in rotation), recovered,
@@ -41,8 +44,8 @@ use super::*;
 use crate::fs::{CrashMode, SimWorld, TreeSnapshot, Unsynced};
 use crate::record::VersionVector;
 use crate::vault::{
-    inspect, Authorize, Inspection, NewKit, NewPassword, Notice, RekeyRequest, RestoreOffer,
-    RestoreRequest,
+    inspect, Authorize, GcPolicy, GcReport, Inspection, NewKit, NewPassword, Notice, RekeyRequest,
+    RestoreOffer, RestoreRequest, RETAINED_MANIFESTS,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +198,10 @@ struct Run {
 
 type Op = Box<dyn Fn(&SimParts, &dyn Fn()) -> Run + Send + Sync>;
 
+/// Oracle part 5: runs the operation again on a recovered world and checks
+/// what it leaves, given the new side.
+type Rerun = Box<dyn Fn(&SimParts, &Expect) -> Result<(), String> + Send + Sync>;
+
 struct Scenario {
     name: String,
     /// The state before the operation: durable, step counter at zero.
@@ -209,6 +216,7 @@ struct Scenario {
     op: Op,
     /// What a run without a fault reports.
     clean: Option<Side>,
+    rerun: Option<Rerun>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -503,6 +511,12 @@ fn check(sc: &Scenario, world: &SimWorld, new: &Expect, claims: &[Side]) -> Resu
     if contents(&v) != expected.contents {
         return Err("recovery open: the record bytes differ".into());
     }
+    if expected.contents.is_ok() {
+        let r = v.verify().map_err(|e| format!("verify: {e:?}"))?;
+        if !r.is_intact() {
+            return Err(format!("verify after recovery: {:?}", r.problems));
+        }
+    }
     // What the recovery open left survives a power loss right after it,
     // whatever was not yet synced. (The recovery open may itself change
     // sides: on a new Mac it is the adoption. Any other recovery open makes
@@ -548,6 +562,9 @@ fn check(sc: &Scenario, world: &SimWorld, new: &Expect, claims: &[Side]) -> Resu
     let current = v.session.key.header.file_name();
     if headers != [format!("headers/{current}"), format!("headers/{current}.2")] {
         return Err(format!("headers after recovery: {headers:?}"));
+    }
+    if let Some(rerun) = &sc.rerun {
+        rerun(&parts(&world.fork(), &sc.sealer), new)?;
     }
     let added = Change::create(item("after", "x")).map_err(|e| e.to_string())?;
     match v.commit(&added, T0 + 300) {
@@ -871,6 +888,7 @@ fn scenario(name: &str, s: &Standard, old: Expect, new: Expect, op: Op) -> Scena
         new,
         op,
         clean: Some(Side::New),
+        rerun: None,
     }
 }
 
@@ -917,6 +935,7 @@ fn create_scenario() -> Scenario {
         },
         op,
         clean: Some(Side::New),
+        rerun: None,
     }
 }
 
@@ -1505,6 +1524,156 @@ fn restore_scenarios() -> Vec<Scenario> {
     out
 }
 
+/// `gc` under `policy`. A run that completes with a report `done` does not
+/// accept claims the wrong side, so the oracle reports it.
+fn gc_op(policy: GcPolicy, done: fn(&GcReport) -> bool) -> Op {
+    Box::new(move |p, arm| {
+        let Ok((mut v, _)) = open(p, Unlock::Password(PW)) else {
+            return Run::default();
+        };
+        arm();
+        let r = v.gc(&policy, T0 + 70);
+        let claim = match &r {
+            Ok(report) if report.stopped_by.is_none() && !done(report) => Some(Side::Old),
+            // Without a history policy the two sides are the same state,
+            // and a refusal promises nothing the oracle can tell apart.
+            Err(_) if policy.keep_history.is_none() => None,
+            _ => claim(&r, &[VaultError::CommitUncertain]),
+        };
+        Run {
+            claim,
+            new_kit: None,
+        }
+    })
+}
+
+/// `gc` run again after a crash finishes what the first run started.
+fn gc_rerun(policy: GcPolicy) -> Rerun {
+    Box::new(move |p, new| {
+        let (mut v, _) = open(p, new.unlock().ok_or("no credentials")?)
+            .map_err(|e| format!("open before gc again: {e:?}"))?;
+        match v.gc(&policy, T0 + 250) {
+            Ok(report) if report.stopped_by.is_none() => {}
+            other => return Err(format!("gc again: {other:?}")),
+        }
+        if !new.shows(v.epoch(), &shape(&v)) {
+            return Err("gc again does not reach the new side".into());
+        }
+        let r = v.verify().map_err(|e| format!("verify: {e:?}"))?;
+        if !r.is_intact() || !r.unreferenced.is_empty() {
+            return Err(format!(
+                "after gc again: problems {:?}, unnamed {:?}",
+                r.problems, r.unreferenced
+            ));
+        }
+        if policy.empty_quarantine && r.quarantined != 0 {
+            return Err(format!("after gc again: {} set aside", r.quarantined));
+        }
+        if policy.keep_history.is_some() && r.manifests > RETAINED_MANIFESTS {
+            return Err(format!("after gc again: {} manifests", r.manifests));
+        }
+        match v.gc_plan(&policy) {
+            Ok(plan) if plan == GcReport::default() => Ok(()),
+            other => Err(format!("gc again left work: {other:?}")),
+        }
+    })
+}
+
+fn gc_scenario(
+    name: &str,
+    s: &Standard,
+    policy: GcPolicy,
+    done: fn(&GcReport) -> bool,
+) -> Scenario {
+    let p = parts(&s.world, &s.sealer);
+    let (v, _) = open(&p, Unlock::Password(PW)).expect("open");
+    let before = items(&v);
+    drop(v);
+    let op = gc_op(policy, done);
+    let after = items_after(s, Unlock::Password(PW), &op);
+    assert_eq!(before == after, policy.keep_history.is_none());
+    let old = Expect::vault(PW, &s.kit, 1, before);
+    let new = Expect::vault(PW, &s.kit, 1, after);
+    let mut sc = scenario(name, s, old, new, op);
+    sc.rerun = Some(gc_rerun(policy));
+    sc
+}
+
+fn gc_scenarios() -> Vec<Scenario> {
+    let mut out = Vec::new();
+    let keep_one = GcPolicy {
+        keep_history: Some(1),
+        empty_quarantine: false,
+    };
+
+    // §7, default policy: the object of a commit that never placed its
+    // manifest.
+    {
+        let s = standard(700);
+        super::gc::orphan_object(&s);
+        out.push(gc_scenario(
+            "gc: an object nothing names (§7)",
+            &s,
+            GcPolicy::default(),
+            |r| r.objects_removed == 1 && r.manifests_removed == 0,
+        ));
+    }
+
+    // §11.5: what a restore set aside.
+    {
+        let s = super::gc::restored(710);
+        let policy = GcPolicy {
+            keep_history: None,
+            empty_quarantine: true,
+        };
+        out.push(gc_scenario(
+            "gc: empty the quarantine (§11.5)",
+            &s,
+            policy,
+            |r| r.quarantine_files > 0 && r.objects_removed == 0,
+        ));
+    }
+
+    // §7, a history policy: the commit that drops the revisions. The
+    // manifests before it still name them.
+    {
+        let s = standard(720);
+        let p = parts(&s.world, &s.sealer);
+        let (mut v, _) = open(&p, Unlock::Password(PW)).unwrap();
+        super::gc::edit_times(&mut v, &s.plain, 4);
+        drop(v);
+        out.push(gc_scenario("gc: drop history (§7)", &s, keep_one, |r| {
+            r.revisions_dropped == 3 && r.manifests_removed == 0 && r.objects_removed == 0
+        }));
+    }
+
+    // §7, all three steps: history dropped by an earlier gc and sixteen
+    // edits since. This run drops their history, removes the manifests
+    // beyond the retained ones, and with them the objects of the first
+    // drop.
+    {
+        let s = standard(730);
+        let p = parts(&s.world, &s.sealer);
+        let (mut v, _) = open(&p, Unlock::Password(PW)).unwrap();
+        super::gc::edit_times(&mut v, &s.plain, 4);
+        let first = v.gc(&keep_one, T0 + 20).unwrap();
+        assert_eq!(first.revisions_dropped, 3);
+        super::gc::edit_times(&mut v, &s.plain, RETAINED_MANIFESTS);
+        drop(v);
+        out.push(gc_scenario(
+            "gc: drop history, manifests, objects (§7)",
+            &s,
+            keep_one,
+            |r| {
+                r.revisions_dropped == RETAINED_MANIFESTS
+                    && r.manifests_removed > 0
+                    && r.objects_removed == 3
+            },
+        ));
+    }
+    out
+}
+
 /// Every scenario, every crash point, every mode; level 2 sampled. Run
 /// with `--nocapture` to see the summary.
 #[test]
@@ -1515,5 +1684,6 @@ fn crash_harness() {
     scenarios.push(adoption_scenario());
     scenarios.extend(repair_scenarios());
     scenarios.extend(restore_scenarios());
+    scenarios.extend(gc_scenarios());
     run_all(scenarios);
 }

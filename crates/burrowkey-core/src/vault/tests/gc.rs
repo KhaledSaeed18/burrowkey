@@ -227,7 +227,7 @@ fn keeping_no_history_leaves_heads_and_tombstones() {
 }
 
 /// The standard vault after a restore that set files aside.
-fn restored(seed: u64) -> Standard {
+pub(super) fn restored(seed: u64) -> Standard {
     let s = standard(seed);
     let p = parts(&s.world, &s.sealer);
     let (mut v, _) = open(&p, Unlock::Password(PW)).unwrap();
