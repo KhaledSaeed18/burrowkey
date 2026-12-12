@@ -16,8 +16,7 @@
 //! | restore an older state, the way through a missing object | §11.3, §11.5 | [`Vault::restore`] |
 //! | verify, keyed and keyless | §11.7 | [`Vault::verify`], [`Parts::verify_hashes`], [`verify_hashes`] |
 //! | backup, and installing one on a new Mac | none (FORMAT has no backup format) | [`Parts::backup`], [`install_backup`] |
-//!
-//! Not implemented: `gc` (§11.7).
+//! | gc: history policy, manifest retention, unnamed objects, quarantine | §7, §11.5 | [`Vault::gc`], [`Vault::gc_plan`] |
 //!
 //! # Talking to the user
 //!
@@ -41,6 +40,7 @@
 mod backup;
 mod commit;
 mod error;
+mod gc;
 mod journal;
 mod newdevice;
 mod open;
@@ -66,6 +66,7 @@ pub use backup::{
     backup_completed_at, backups_in, install_backup, BackupReport, InstallReport, BACKUP_MARKER,
 };
 pub use error::{NeedsKit, ObjectCheck, VaultError};
+pub use gc::{GcPolicy, GcReport, RETAINED_MANIFESTS};
 pub use open::inspect;
 pub use restore::{
     ChooseRestore, CredentialCrossing, RestoreOffer, RestorePoint, RestoreReport, RestoreRequest,

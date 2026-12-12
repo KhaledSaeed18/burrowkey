@@ -115,6 +115,10 @@ pub enum VaultError {
     /// The backup holds a different file under a name this vault uses;
     /// nothing was overwritten.
     BackupConflict,
+    /// `gc`: a manifest of the current epoch does not authenticate, so the
+    /// objects it names cannot be known; nothing was removed. `verify`
+    /// names the file.
+    UnverifiedManifest,
 
     /// No vault here.
     NoVault,
@@ -208,6 +212,7 @@ impl fmt::Display for VaultError {
             RestoreDeclined => f.write_str("nothing was restored"),
             BackupIncomplete => f.write_str("the backup is incomplete or damaged"),
             BackupConflict => f.write_str("the backup holds a different file under a name this vault uses"),
+            UnverifiedManifest => f.write_str("a saved state of the vault does not authenticate; nothing was removed"),
             NoVault => f.write_str("no vault here"),
             CreationIncomplete => {
                 f.write_str("creating the vault did not complete; any kit printed for it is void; create it again")
