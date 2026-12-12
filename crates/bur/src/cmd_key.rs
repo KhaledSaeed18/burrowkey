@@ -6,22 +6,25 @@
 use std::ffi::OsString;
 
 use burrowkey_core::sealer::DeviceSealer;
-use burrowkey_core::vault::{Authorize, KitToConfirm, NewKit, NewPassword, RekeyRequest};
+use burrowkey_core::vault::{
+    Authorize, KitToConfirm, NewKit, NewPassword, RekeyRequest, VaultError,
+};
 use zeroize::Zeroizing;
 
 use crate::args::{self, flag, Flag};
 use crate::cmd_init::{confirm_kit, new_password};
 use crate::cmd_items::Sealer;
 use crate::errors::{CliError, Result};
+use crate::kit_pdf::KitFile;
 use crate::session::{self, Ctx, Given};
 use crate::term::KIT_PROMPT;
 use crate::term::{self, Prompter};
 use crate::time;
 
 pub const HELP: &str = "\
-Usage: bur key passwd [--keep-kit]
-       bur key kit
-       bur key rotate [--yes]
+Usage: bur key passwd [--keep-kit] [--no-pdf]
+       bur key kit [--no-pdf]
+       bur key rotate [--yes] [--no-pdf]
 
   passwd   Change the master password. A new Emergency Kit is issued and
            must be typed back; keep the old kit until the command reports
@@ -36,9 +39,18 @@ empty line to use your Emergency Kit code instead (for passwd and rotate,
 when the password is forgotten). The old password and kit stop working
 against the vault. A backup made before the change still opens with the
 password and kit that were valid then.
+
+A new kit is shown on the screen and also written to
+~/Desktop/burrowkey-emergency-kit.pdf, readable by you only: print it, then
+delete the file. An existing file is never replaced (the new one gets a
+number). --no-pdf shows the code on the screen only.
 ";
 
-const FLAGS: &[Flag] = &[flag("keep-kit", None), flag("yes", Some('y'))];
+const FLAGS: &[Flag] = &[
+    flag("keep-kit", None),
+    flag("yes", Some('y')),
+    flag("no-pdf", None),
+];
 
 pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     let a = args::parse(argv, FLAGS, "key", false)?;
@@ -57,6 +69,11 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
     let keep_kit = a.has("keep-kit");
     if keep_kit && sub != "passwd" {
         return Err(CliError::usage("--keep-kit goes with `bur key passwd`."));
+    }
+    if keep_kit && a.has("no-pdf") {
+        return Err(CliError::usage(
+            "--no-pdf goes with a new kit; --keep-kit issues none.",
+        ));
     }
     if a.has("yes") && sub != "rotate" {
         return Err(CliError::usage("--yes goes with `bur key rotate`."));
@@ -126,14 +143,27 @@ pub fn run<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> 
         kdf_params: None,
         now: time::now(),
     };
+    let mut kit_file = KitFile::new(!a.has("no-pdf"), ctx.parts.vault_id);
     let mut confirm = |k: &KitToConfirm<'_>| {
         confirm_kit(
             &mut p,
             k,
             Some("This replaces your current kit. Keep the old one until this command reports completion."),
+            &mut kit_file,
         )
     };
-    let report = v.rekey(&req, &mut confirm)?;
+    let report = match v.rekey(&req, &mut confirm) {
+        Ok(report) => report,
+        Err(e) => {
+            // An interrupted commit may still complete at the next open
+            // (FORMAT §9 step 7); after any other failure the new kit is void.
+            if e != VaultError::ChangeInterrupted {
+                kit_file.discard();
+            }
+            return Err(e.into());
+        }
+    };
+    kit_file.remind();
     let what = match sub {
         "passwd" if keep_kit => "Master password changed; your current kit stays valid",
         "passwd" => "Master password changed and a new Emergency Kit issued",

@@ -9,26 +9,35 @@ use burrowkey_core::vault::{
 };
 use zeroize::Zeroizing;
 
-use crate::args::{self, Flag};
+use crate::args::{self, flag, Flag};
 use crate::errors::{kit_sentence, password_sentence, CliError, Result};
+use crate::kit_pdf::KitFile;
 use crate::paths::Paths;
 use crate::session::{self, NEW_VAULT_KDF};
 use crate::term::Prompter;
 use crate::time;
 
 pub const HELP: &str = "\
-Usage: bur init
+Usage: bur init [--no-pdf]
 
 Creates the vault on this Mac: asks for a master password (twice), shows
 your Emergency Kit recovery code, and asks you to type it back. The code
 opens the vault without the password and is the only way into the vault on
 a new Mac, so the type-back step cannot be skipped.
 
-Write the code down (or print it) before you type it back; the screen is
+The kit is also written to ~/Desktop/burrowkey-emergency-kit.pdf, readable
+by you only: print it, then delete the file. An existing file is never
+replaced (the new one gets a number), and without a Desktop folder the code
+is shown on the screen only.
+
+Print the kit or write the code down before you type it back; the screen is
 cleared first so that typing it back proves you have it.
+
+Options:
+      --no-pdf   Do not write the PDF; show the code on the screen only
 ";
 
-const FLAGS: &[Flag] = &[];
+const FLAGS: &[Flag] = &[flag("no-pdf", None)];
 
 pub fn run<D: DeviceSealer>(
     argv: &[std::ffi::OsString],
@@ -87,10 +96,12 @@ pub fn run<D: DeviceSealer>(
             return Err(e);
         }
     };
-    let mut confirm = |k: &KitToConfirm<'_>| confirm_kit(&mut p, k, None);
+    let mut kit_file = KitFile::new(!a.has("no-pdf"), id);
+    let mut confirm = |k: &KitToConfirm<'_>| confirm_kit(&mut p, k, None, &mut kit_file);
     let result = Vault::create(&parts, &password, NEW_VAULT_KDF, time::now(), &mut confirm);
     match result {
         Ok(_) => {
+            kit_file.remind();
             eprintln!("Vault ready.");
             eprintln!("Add your first item with, for example, `bur add login github` or `bur import .env`.");
             Ok(0)
@@ -99,6 +110,7 @@ pub fn run<D: DeviceSealer>(
             // An interrupted commit keeps its journal for the next open to
             // decide (FORMAT §9 step 7); any other failure created no vault.
             if e != VaultError::ChangeInterrupted {
+                kit_file.discard();
                 drop(parts);
                 remove_empty_trees(&paths, &id);
             }
@@ -152,6 +164,7 @@ pub fn confirm_kit(
     p: &mut Prompter,
     k: &KitToConfirm<'_>,
     extra: Option<&str>,
+    file: &mut KitFile,
 ) -> Option<Zeroizing<String>> {
     let shown = (|| -> Result<Zeroizing<String>> {
         if let Some(why) = k.previous_attempt {
@@ -172,6 +185,10 @@ pub fn confirm_kit(
             "\nWrite it down or print it, and keep it offline. It opens the vault without the\n\
              password, and it is the only way into the vault on a new Mac.\n",
         );
+        if let Some(about_file) = file.issue(k) {
+            text.push_str(&about_file);
+            text.push('\n');
+        }
         if let Some(extra) = extra {
             text.push_str(extra);
             text.push('\n');

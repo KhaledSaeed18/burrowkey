@@ -24,6 +24,7 @@ mod editor;
 mod errors;
 mod gen;
 mod harden;
+mod kit_pdf;
 mod model;
 mod paths;
 mod project_file;
@@ -51,7 +52,8 @@ Daily:
   run -- COMMAND        Run a command with a project's secrets
 
 Also:
-  init                  Create the vault and its Emergency Kit
+  init                  Create the vault and its Emergency Kit (also written
+                        to the Desktop as a PDF to print; --no-pdf skips it)
   rm NAME               Delete an item (recoverable with `history`)
   history NAME          Show an item's revisions; --restore brings one back
   import FILE           Bring in a .env file as a project environment

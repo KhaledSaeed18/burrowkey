@@ -68,7 +68,8 @@ impl Drop for PrivateDir {
     }
 }
 
-fn overwrite(path: &Path) {
+/// Writes zeros over a file's bytes before it is removed. Best effort.
+pub fn overwrite(path: &Path) {
     let Ok(mut f) = std::fs::OpenOptions::new()
         .write(true)
         .custom_flags(libc::O_NOFOLLOW)

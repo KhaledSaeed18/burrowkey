@@ -133,6 +133,11 @@ fn home_dir() -> Result<PathBuf> {
     ))
 }
 
+/// Where the Emergency Kit PDF goes: `~/Desktop`.
+pub fn desktop_dir() -> Result<PathBuf> {
+    Ok(home_dir()?.join("Desktop"))
+}
+
 /// Expands a leading `~/` (zsh does not expand it after `name=`).
 pub fn expand_tilde(p: &str) -> Result<PathBuf> {
     if p == "~" {
