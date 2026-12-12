@@ -1066,6 +1066,117 @@ fn files_below(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Whether the file is a kit PDF for the user only that prints `kit` in
+/// rows of four groups.
+fn is_kit_pdf(path: &Path, kit: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let bytes = std::fs::read(path).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    let groups: Vec<&str> = kit.split('-').collect();
+    let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    mode == 0o600
+        && text.starts_with("%PDF-1.4")
+        && text.ends_with("%%EOF\n")
+        && groups
+            .chunks(4)
+            .all(|row| text.contains(&format!("({}) Tj", row.join("-"))))
+}
+
+#[test]
+fn emergency_kit_is_written_as_a_pdf() {
+    let h = Home::new();
+    let desktop = h.root.join("Desktop");
+    let files = || files_below(&desktop);
+    let name = |n: &str| desktop.join(format!("burrowkey-emergency-kit{n}.pdf"));
+
+    // Without a Desktop folder init says so and goes on.
+    let (r, _) = h.with_kit(&["init"], &format!("{PW}\n{PW}\n"));
+    r.ok();
+    assert!(
+        r.err
+            .contains("PDF was not written (there is no folder ~/Desktop)"),
+        "{}",
+        r.err
+    );
+    assert!(!desktop.exists());
+
+    std::fs::create_dir(&desktop).unwrap();
+    let (r, kit) = h.with_kit(&["key", "kit"], &format!("{PW}\n"));
+    r.ok();
+    assert!(
+        r.err.contains(
+            "Emergency Kit written to ~/Desktop/burrowkey-emergency-kit.pdf   (print it, then delete the file)"
+        ),
+        "{}",
+        r.err
+    );
+    assert_eq!(files(), vec![name("")]);
+    assert!(is_kit_pdf(&name(""), &kit));
+    let text = String::from_utf8_lossy(&std::fs::read(name("")).unwrap()).into_owned();
+    assert!(text.contains(&format!("Vault ID: {}", h.vault_id())));
+    assert_no_secret(&text, "the kit PDF");
+    assert!(!r.out.contains(&kit));
+
+    // An existing file is never replaced: the next kit gets a number.
+    let (r, newer) = h.with_kit(
+        &["key", "rotate", "--yes"],
+        &format!("{PW}\n{PW2}\n{PW2}\n"),
+    );
+    r.ok();
+    assert_eq!(files(), vec![name("-2"), name("")]);
+    assert!(is_kit_pdf(&name("-2"), &newer) && is_kit_pdf(&name(""), &kit));
+    h.run(&["check", "--recovery"], &format!("{newer}\n")).ok();
+
+    // --no-pdf shows the code only.
+    let (r, _) = h.with_kit(&["key", "kit", "--no-pdf"], &format!("{PW2}\n"));
+    r.ok();
+    assert!(!r.err.contains("burrowkey-emergency-kit"), "{}", r.err);
+    assert_eq!(files().len(), 2);
+
+    // A kit that is not confirmed is void, and its file is removed.
+    let r = h.run(&["key", "kit"], &format!("{PW2}\n{}", "x\n".repeat(5)));
+    assert_eq!(r.code, Some(1));
+    assert!(
+        r.err
+            .contains("Removed ~/Desktop/burrowkey-emergency-kit-3.pdf"),
+        "{}",
+        r.err
+    );
+    assert_eq!(files().len(), 2);
+
+    // A Desktop that cannot be written to does not stop the command.
+    let lock = |mode: u32| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&desktop, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    lock(0o500);
+    let (r, _) = h.with_kit(&["key", "kit"], &format!("{PW2}\n"));
+    lock(0o700);
+    r.ok();
+    assert!(r
+        .err
+        .contains("PDF was not written (could not write in ~/Desktop"));
+    assert_eq!(files().len(), 2);
+
+    // init writes it too, and removes it when the vault is not created.
+    let other = Home::new();
+    let desktop = other.root.join("Desktop");
+    std::fs::create_dir(&desktop).unwrap();
+    let r = other.run(&["init"], &format!("{PW}\n{PW}\n{}", "x\n".repeat(5)));
+    assert_eq!(r.code, Some(1));
+    assert!(files_below(&desktop).is_empty());
+    let (r, _) = other.with_kit(&["init", "--no-pdf"], &format!("{PW}\n{PW}\n"));
+    r.ok();
+    assert!(files_below(&desktop).is_empty());
+    let third = Home::new();
+    std::fs::create_dir(third.root.join("Desktop")).unwrap();
+    let kit = third.init();
+    assert!(is_kit_pdf(
+        &third.root.join("Desktop/burrowkey-emergency-kit.pdf"),
+        &kit
+    ));
+}
+
 /// A stand-in for `$EDITOR`: records what it was given, then changes the
 /// file as `BUR_TEST_MODE` says. The file is its last argument.
 const FAKE_EDITOR: &str = r#"for f; do :; done
