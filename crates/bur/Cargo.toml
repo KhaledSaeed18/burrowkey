@@ -1,0 +1,35 @@
+[package]
+name = "bur"
+description = "burrowkey: a local, encrypted vault for a developer's secrets (command line)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bur"
+path = "src/main.rs"
+
+[features]
+default = []
+# INSECURE, for tests and development only. Seals the Secret Key with a
+# software key kept in a plain file instead of the Secure Enclave, and lets
+# prompts be answered from stdin when stdin is not a terminal. A build with
+# this feature says so on every vault command. There is no runtime switch.
+insecure-file-sealer = []
+# INSECURE, for tests only. New vaults use Argon2 parameters of a few KiB
+# (Policy::INSECURE_TEST_ONLY) instead of 512 MiB; a real vault does not open
+# in such a build, and a test vault does not open in a normal one.
+insecure-test-kdf = []
+
+[dependencies]
+burrowkey-core = { path = "../burrowkey-core" }
+libc = "0.2"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+burrowkey-se = { path = "../burrowkey-se" }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
