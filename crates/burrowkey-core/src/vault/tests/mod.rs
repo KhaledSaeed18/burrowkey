@@ -7,6 +7,7 @@ mod gc;
 mod harness;
 mod recovery;
 mod retention;
+mod session;
 mod tamper;
 
 use std::collections::BTreeMap;

@@ -95,6 +95,7 @@ enum Phase {
     WrongPassword,
     PasswordOpen,
     TouchIdOpen,
+    SessionOpen,
     KitOpen,
     KitOpenOnNewDevice,
     Edit,
@@ -115,13 +116,14 @@ enum Phase {
 }
 
 impl Phase {
-    const ALL: [Phase; 23] = [
+    const ALL: [Phase; 24] = [
         Phase::Idle,
         Phase::Create,
         Phase::CommitAndRead,
         Phase::WrongPassword,
         Phase::PasswordOpen,
         Phase::TouchIdOpen,
+        Phase::SessionOpen,
         Phase::KitOpen,
         Phase::KitOpenOnNewDevice,
         Phase::Edit,
@@ -914,6 +916,17 @@ fn no_secret_stays_on_the_heap_after_lock() {
     read(&vault);
     drop(vault);
     assert_heap_clean("after an open with Touch ID, read and lock");
+
+    set_phase(Phase::SessionOpen);
+    let vault = open(&p, Unlock::TouchId, T0 + 4);
+    let session_key = vault.session_key();
+    drop(vault);
+    let vault = open(&p, Unlock::Session(&session_key), T0 + 4);
+    // The session key is a second copy of the vault key until it is dropped.
+    drop(session_key);
+    read(&vault);
+    drop(vault);
+    assert_heap_clean("after an open with a session key, read and lock");
 
     set_phase(Phase::KitOpen);
     let vault = open(&p, Unlock::KitCode(kit_code.as_str()), T0 + 5);
