@@ -18,13 +18,16 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use burrowkey_core::fs::{SimStorage, SimWorld};
+use burrowkey_core::envelope::object_path;
+use burrowkey_core::fs::{SimStorage, SimWorld, TreeSnapshot};
 use burrowkey_core::keys::{KdfParams, Policy};
-use burrowkey_core::local::{LocalTree, SECRET_KEY_SEALED, SE_SLOT};
-use burrowkey_core::record::{Field, FieldId, FieldValue, Item, ItemId};
+use burrowkey_core::local::{LocalTree, SECRET_KEY_NEXT, SECRET_KEY_SEALED, SE_SLOT};
+use burrowkey_core::record::{Field, FieldId, FieldValue, Item, ItemId, Record, RevId};
 use burrowkey_core::sealer::{DeviceSealer, InsecureTestSealer};
 use burrowkey_core::vault::{
-    Change, Notice, OpenOptions, Parts, Unlock, Vault, VaultError, VaultId,
+    install_backup, Authorize, Change, CredentialCrossing, GcPolicy, KitToConfirm, NeedsKit,
+    NewKit, NewPassword, Notice, OpenOptions, Parts, RekeyRequest, RestoreOffer, RestoreRequest,
+    Unlock, Vault, VaultError, VaultId,
 };
 use zeroize::{Zeroize, Zeroizing};
 
@@ -36,7 +39,8 @@ const FINDINGS: usize = 12;
 
 /// What the allocator looks for. The Argon2 output, the slot roots and the
 /// keys derived from the vault key are not here: the public API does not
-/// expose their bytes.
+/// expose their bytes. Neither is the vault key of a credential change that
+/// was abandoned: it is never sealed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Canary {
     Password,
@@ -49,18 +53,36 @@ enum Canary {
     SecretKey,
     /// `VK`.
     VaultKey,
+    /// The password set by a credential change.
+    NewPassword,
+    /// The value an edit sets, or the secret of a second item.
+    NewItemSecret,
+    /// The kit code a credential change shows.
+    NewKitCode,
+    /// `R` of that kit.
+    NewRecoveryCode,
+    /// `S` after a credential change.
+    NewSecretKey,
+    /// `VK` after a credential change.
+    NewVaultKey,
     /// Used only by the test of the scanner itself.
     Control,
 }
 
 impl Canary {
-    const ALL: [Canary; 7] = [
+    const ALL: [Canary; 13] = [
         Canary::Password,
         Canary::ItemSecret,
         Canary::KitCode,
         Canary::RecoveryCode,
         Canary::SecretKey,
         Canary::VaultKey,
+        Canary::NewPassword,
+        Canary::NewItemSecret,
+        Canary::NewKitCode,
+        Canary::NewRecoveryCode,
+        Canary::NewSecretKey,
+        Canary::NewVaultKey,
         Canary::Control,
     ];
 }
@@ -75,11 +97,25 @@ enum Phase {
     TouchIdOpen,
     KitOpen,
     KitOpenOnNewDevice,
+    Edit,
+    Conflict,
+    Resolve,
+    Delete,
+    RekeyRefused,
+    RekeyAbandoned,
+    Rekey,
+    OpenAfterRekey,
+    Restore,
+    RestoreAcrossRekey,
+    Backup,
+    Install,
+    Verify,
+    Gc,
     Teardown,
 }
 
 impl Phase {
-    const ALL: [Phase; 9] = [
+    const ALL: [Phase; 23] = [
         Phase::Idle,
         Phase::Create,
         Phase::CommitAndRead,
@@ -88,6 +124,20 @@ impl Phase {
         Phase::TouchIdOpen,
         Phase::KitOpen,
         Phase::KitOpenOnNewDevice,
+        Phase::Edit,
+        Phase::Conflict,
+        Phase::Resolve,
+        Phase::Delete,
+        Phase::RekeyRefused,
+        Phase::RekeyAbandoned,
+        Phase::Rekey,
+        Phase::OpenAfterRekey,
+        Phase::Restore,
+        Phase::RestoreAcrossRekey,
+        Phase::Backup,
+        Phase::Install,
+        Phase::Verify,
+        Phase::Gc,
         Phase::Teardown,
     ];
 }
@@ -576,17 +626,82 @@ fn assert_heap_clean(at: &str) {
         "{at}: secrets left on the heap\n{report}"
     );
 }
+/// Fails if a canary was in a block when it was freed, or if the blocks
+/// still allocated hold anything but one copy of each of `expected`.
+fn assert_heap_holds(at: &str, expected: &[Canary]) {
+    assert_eq!(lost_blocks(), 0, "{at}: the allocator's tables are full");
+    let live = live_findings();
+    let as_expected = live.total == expected.len() && expected.iter().all(|&c| live.of(c) == 1);
+    let freed = describe("in a freed block", &freed_findings());
+    assert!(
+        freed.is_empty() && as_expected,
+        "{at}: the heap should hold {expected:?} and nothing else\n{freed}{}",
+        describe("in a live block", &live)
+    );
+}
 
 const PASSWORD: &str = "canary-master-password-7f3a91c2";
+const NEW_PASSWORD: &str = "canary-changed-password-c41d07e9";
 const ITEM_SECRET: &str = "canary-item-secret-value-5be08d46";
+const NEW_ITEM_SECRET: &str = "canary-edited-secret-value-93ac2f1b";
+const VAULT_ID: VaultId = VaultId([0x42; 16]);
 const T0: u64 = 1_800_000_000;
 
 type SimParts = Parts<SimStorage, SimStorage, InsecureTestSealer>;
 type SimVault<'p> = Vault<'p, SimStorage, SimStorage, InsecureTestSealer>;
 
+/// The canaries of one epoch's kit and keys.
+#[derive(Clone, Copy)]
+struct Epoch {
+    kit_code: Canary,
+    recovery_code: Canary,
+    secret_key: Canary,
+    vault_key: Canary,
+}
+
+const FIRST: Epoch = Epoch {
+    kit_code: Canary::KitCode,
+    recovery_code: Canary::RecoveryCode,
+    secret_key: Canary::SecretKey,
+    vault_key: Canary::VaultKey,
+};
+
+const SECOND: Epoch = Epoch {
+    kit_code: Canary::NewKitCode,
+    recovery_code: Canary::NewRecoveryCode,
+    secret_key: Canary::NewSecretKey,
+    vault_key: Canary::NewVaultKey,
+};
+
+/// A canary that is text, on the stack.
+struct Text {
+    bytes: [u8; CANARY_MAX],
+    len: usize,
+}
+
+impl Text {
+    fn of(of: Canary) -> Text {
+        let (bytes, len) = canary(of);
+        Text { bytes, len }
+    }
+
+    fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len]).expect("text")
+    }
+}
+
+/// Forgets the test before and registers the canaries known in advance.
+fn start() {
+    reset();
+    set_canary(Canary::Password, PASSWORD.as_bytes());
+    set_canary(Canary::NewPassword, NEW_PASSWORD.as_bytes());
+    set_canary(Canary::ItemSecret, ITEM_SECRET.as_bytes());
+    set_canary(Canary::NewItemSecret, NEW_ITEM_SECRET.as_bytes());
+}
+
 fn parts(world: &SimWorld, local: &str, sealer: &InsecureTestSealer) -> SimParts {
     Parts {
-        vault_id: VaultId([0x42; 16]),
+        vault_id: VAULT_ID,
         vault_tree: world.storage("vault"),
         local_tree: world.storage(local),
         sealer: sealer.clone(),
@@ -595,7 +710,7 @@ fn parts(world: &SimWorld, local: &str, sealer: &InsecureTestSealer) -> SimParts
 }
 
 /// What the sealer opens from a sealed file of the local tree: `S` from
-/// `secret_key.sealed`, `VK` from `se_slot`.
+/// `secret_key.sealed` and `secret_key.next`, `VK` from `se_slot`.
 fn unsealed(parts: &SimParts, name: &'static str) -> Zeroizing<Vec<u8>> {
     let sealed = LocalTree::new(&parts.local_tree)
         .sealed(name)
@@ -629,72 +744,149 @@ fn recovery_code_of(kit_code: &[u8]) -> [u8; 32] {
     r
 }
 
-/// Reads the item and checks that the secret came back.
-fn read_secret(vault: &SimVault<'_>, item_id: &ItemId) {
-    assert_eq!(vault.entries().len(), 1);
-    let records = vault.get(item_id).expect("item readable");
-    let item = records[0].item.as_ref().expect("not a tombstone");
-    let value = item
-        .field("password")
-        .expect("field present")
-        .value
-        .as_text();
-    assert!(value == Some(ITEM_SECRET), "the secret did not come back");
-    // Unlocked, the vault key and the record just read are on the heap: the
-    // canaries are the real values and the search reaches this session.
-    let live = live_findings();
-    assert_eq!(live.of(Canary::VaultKey), 1, "the open vault holds VK");
-    assert_eq!(
-        live.of(Canary::ItemSecret),
-        1,
-        "the record holds the secret"
+/// The kit type-back: registers the code shown as `canary`, then types it.
+fn type_back(canary: Canary) -> impl FnMut(&KitToConfirm<'_>) -> Option<Zeroizing<String>> {
+    move |kit| {
+        set_canary(canary, kit.code.as_bytes());
+        Some(Zeroizing::new(kit.code.to_owned()))
+    }
+}
+
+/// Registers `R` of the kit that was shown.
+fn learn_kit(epoch: Epoch) {
+    let code = Text::of(epoch.kit_code);
+    set_canary(
+        epoch.recovery_code,
+        &recovery_code_of(code.as_str().as_bytes()),
     );
+}
+
+/// Registers `S` and `VK` as sealed on this device.
+fn learn_sealed(parts: &SimParts, epoch: Epoch) {
+    set_canary(epoch.secret_key, &unsealed(parts, SECRET_KEY_SEALED));
+    set_canary(epoch.vault_key, &unsealed(parts, SE_SLOT));
+}
+
+/// A new vault under `PASSWORD`. The keys are drawn inside `create`, so
+/// nothing freed during it is let go until they are known.
+fn create(parts: &SimParts) -> SimVault<'_> {
+    set_phase(Phase::Create);
+    hold_freed();
+    let vault = Vault::create(
+        parts,
+        PASSWORD,
+        KdfParams::INSECURE_TEST_ONLY,
+        T0,
+        &mut type_back(Canary::KitCode),
+    )
+    .expect("create");
+    learn_kit(FIRST);
+    learn_sealed(parts, FIRST);
+    release_held();
+    vault
+}
+
+/// A change of password and kit, authorised by `PASSWORD`. The new keys are
+/// drawn inside `rekey`: see `create`.
+fn change_password_and_kit(parts: &SimParts, vault: &mut SimVault<'_>, now: u64) {
+    set_phase(Phase::Rekey);
+    hold_freed();
+    let report = vault
+        .rekey(
+            &RekeyRequest {
+                authorize: Authorize::Password(PASSWORD),
+                password: NewPassword::Set(NEW_PASSWORD),
+                kit: NewKit::Replace,
+                kdf_params: None,
+                now,
+            },
+            &mut type_back(Canary::NewKitCode),
+        )
+        .expect("rekey");
+    assert!(report.finished && report.cleaned_up);
+    learn_kit(SECOND);
+    learn_sealed(parts, SECOND);
+    release_held();
+}
+
+fn open<'p>(parts: &'p SimParts, unlock: Unlock<'_>, now: u64) -> SimVault<'p> {
+    Vault::open(parts, unlock, OpenOptions::at(now))
+        .expect("open")
+        .0
+}
+
+fn secret_item(secret: &'static str) -> Item {
+    let mut item = Item::new("login", "canary");
+    item.fields.push(Field::new(
+        FieldId([1; 16]),
+        "password",
+        FieldValue::Secret(secret.into()),
+    ));
+    item
+}
+
+fn add(vault: &mut SimVault<'_>, secret: &'static str, now: u64) -> ItemId {
+    let change = Change::create(secret_item(secret)).expect("random IDs");
+    vault.commit(&change, now).expect("commit").item_id
+}
+
+/// Replaces the secret of the item's only head. Returns the revision that
+/// was replaced.
+fn edit(vault: &mut SimVault<'_>, item_id: &ItemId, secret: &'static str, now: u64) -> RevId {
+    let heads = vault.get(item_id).expect("item readable");
+    let change = Change::edit(&heads[0], secret_item(secret)).expect("random IDs");
+    vault.commit(&change, now).expect("commit");
+    heads[0].rev_id
+}
+
+/// `count` edits; the secret alternates, starting with `NEW_ITEM_SECRET`.
+fn edit_many(vault: &mut SimVault<'_>, item_id: &ItemId, count: u64, from: u64) {
+    for i in 0..count {
+        let secret = if i % 2 == 0 {
+            NEW_ITEM_SECRET
+        } else {
+            ITEM_SECRET
+        };
+        edit(vault, item_id, secret, from + i);
+    }
+}
+
+fn has_secret(record: &Record, secret: Canary) -> bool {
+    let item = record.item.as_ref().expect("not a tombstone");
+    let field = item.field("password").expect("field present");
+    field.value.as_text() == Some(Text::of(secret).as_str())
+}
+
+/// Reads the item and checks that `secret` came back. Unlocked, the vault
+/// key and the record just read are on the heap, and nothing else: the
+/// canaries are the real values and the search reaches this session.
+fn read_secret(vault: &SimVault<'_>, item_id: &ItemId, secret: Canary, vault_key: Canary) {
+    let records = vault.get(item_id).expect("item readable");
+    assert_eq!(records.len(), 1);
+    assert!(
+        has_secret(&records[0], secret),
+        "the secret did not come back"
+    );
+    assert_heap_holds("unlocked, with the item read", &[vault_key, secret]);
 }
 
 #[test]
 fn no_secret_stays_on_the_heap_after_lock() {
     let _alone = alone();
-    reset();
-    set_canary(Canary::Password, PASSWORD.as_bytes());
-    set_canary(Canary::ItemSecret, ITEM_SECRET.as_bytes());
-
+    start();
     let world = SimWorld::new(10);
     let sealer = InsecureTestSealer::new();
     let p = parts(&world, "local", &sealer);
-
-    // The keys are drawn inside `create`, so nothing freed during it is
-    // let go until they are known.
-    set_phase(Phase::Create);
-    hold_freed();
-    let mut vault = Vault::create(
-        &p,
-        PASSWORD,
-        KdfParams::INSECURE_TEST_ONLY,
-        T0,
-        &mut |kit| {
-            set_canary(Canary::KitCode, kit.code.as_bytes());
-            Some(Zeroizing::new(kit.code.to_owned()))
-        },
-    )
-    .expect("create");
-    let (kit_code, kit_len) = canary(Canary::KitCode);
-    let kit_code = std::str::from_utf8(&kit_code[..kit_len]).expect("ASCII");
-    set_canary(Canary::RecoveryCode, &recovery_code_of(kit_code.as_bytes()));
-    set_canary(Canary::SecretKey, &unsealed(&p, SECRET_KEY_SEALED));
-    set_canary(Canary::VaultKey, &unsealed(&p, SE_SLOT));
-    release_held();
+    let mut vault = create(&p);
+    let kit_code = Text::of(Canary::KitCode);
 
     set_phase(Phase::CommitAndRead);
-    let mut item = Item::new("login", "canary");
-    item.fields.push(Field::new(
-        FieldId([1; 16]),
-        "password",
-        FieldValue::Secret(ITEM_SECRET.into()),
-    ));
-    let change = Change::create(item).expect("random IDs");
-    let item_id = vault.commit(&change, T0 + 1).expect("commit").item_id;
-    drop(change);
-    read_secret(&vault, &item_id);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    let read = |vault: &SimVault<'_>| {
+        assert_eq!(vault.entries().len(), 1);
+        read_secret(vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    };
+    read(&vault);
     drop(vault);
     assert_heap_clean("after create, commit, read and lock");
 
@@ -712,22 +904,20 @@ fn no_secret_stays_on_the_heap_after_lock() {
     assert_heap_clean("after a refused password");
 
     set_phase(Phase::PasswordOpen);
-    let (vault, _) =
-        Vault::open(&p, Unlock::Password(PASSWORD), OpenOptions::at(T0 + 3)).expect("open");
-    read_secret(&vault, &item_id);
+    let vault = open(&p, Unlock::Password(PASSWORD), T0 + 3);
+    read(&vault);
     drop(vault);
     assert_heap_clean("after an open with the password, read and lock");
 
     set_phase(Phase::TouchIdOpen);
-    let (vault, _) = Vault::open(&p, Unlock::TouchId, OpenOptions::at(T0 + 4)).expect("open");
-    read_secret(&vault, &item_id);
+    let vault = open(&p, Unlock::TouchId, T0 + 4);
+    read(&vault);
     drop(vault);
     assert_heap_clean("after an open with Touch ID, read and lock");
 
     set_phase(Phase::KitOpen);
-    let (vault, _) =
-        Vault::open(&p, Unlock::KitCode(kit_code), OpenOptions::at(T0 + 5)).expect("open");
-    read_secret(&vault, &item_id);
+    let vault = open(&p, Unlock::KitCode(kit_code.as_str()), T0 + 5);
+    read(&vault);
     drop(vault);
     assert_heap_clean("after an open with the kit code, read and lock");
 
@@ -736,12 +926,12 @@ fn no_secret_stays_on_the_heap_after_lock() {
     let new_device = parts(&world, "local-of-new-device", &new_sealer);
     let (vault, report) = Vault::open(
         &new_device,
-        Unlock::KitCode(kit_code),
+        Unlock::KitCode(kit_code.as_str()),
         OpenOptions::at(T0 + 6),
     )
     .expect("open");
     assert!(report.notices.contains(&Notice::NotCheckedForRollback));
-    read_secret(&vault, &item_id);
+    read(&vault);
     drop((vault, report));
     assert_heap_clean("after an open with the kit code on a new device, read and lock");
 
@@ -753,7 +943,525 @@ fn no_secret_stays_on_the_heap_after_lock() {
     reset();
 }
 
-/// The scanner must see what it is meant to see, or the test above proves
+#[test]
+fn no_secret_stays_on_the_heap_after_an_edit_a_conflict_and_a_delete() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(11);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+
+    set_phase(Phase::Edit);
+    let first = edit(&mut vault, &item_id, NEW_ITEM_SECRET, T0 + 2);
+    read_secret(&vault, &item_id, Canary::NewItemSecret, Canary::VaultKey);
+    // The value before the edit is history, and is still read.
+    let replaced = vault.revision(&item_id, &first).expect("history readable");
+    assert!(has_secret(&replaced, Canary::ItemSecret));
+    assert_heap_holds(
+        "unlocked, with the replaced revision read",
+        &[Canary::VaultKey, Canary::ItemSecret],
+    );
+    drop(replaced);
+    drop(vault);
+    assert_heap_clean("after an edit, reads and lock");
+
+    // An edit that starts from a revision already replaced: both stay.
+    set_phase(Phase::Conflict);
+    let mut vault = open(&p, Unlock::Password(PASSWORD), T0 + 3);
+    let stale = vault.revision(&item_id, &first).expect("history readable");
+    let change = Change::edit(&stale, secret_item(ITEM_SECRET)).expect("random IDs");
+    drop(stale);
+    let report = vault.commit(&change, T0 + 4).expect("commit");
+    assert!(report.leaves_conflict);
+    drop((change, report));
+    let heads = vault.get(&item_id).expect("item readable");
+    assert_eq!(heads.len(), 2);
+    assert_heap_holds(
+        "unlocked, with both heads read",
+        &[Canary::VaultKey, Canary::ItemSecret, Canary::NewItemSecret],
+    );
+
+    set_phase(Phase::Resolve);
+    let seen: Vec<RevId> = heads.iter().map(|r| r.rev_id).collect();
+    drop(heads);
+    let change =
+        Change::resolve(item_id, seen, Some(secret_item(NEW_ITEM_SECRET))).expect("random IDs");
+    let report = vault.commit(&change, T0 + 5).expect("commit");
+    assert!(!report.leaves_conflict);
+    drop((change, report));
+    read_secret(&vault, &item_id, Canary::NewItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after a conflict, its resolution, read and lock");
+
+    set_phase(Phase::Delete);
+    let mut vault = open(&p, Unlock::TouchId, T0 + 6);
+    let heads = vault.get(&item_id).expect("item readable");
+    let change = Change::delete(&heads[0]).expect("random IDs");
+    drop(heads);
+    vault.commit(&change, T0 + 7).expect("commit");
+    drop(change);
+    let heads = vault.get(&item_id).expect("item readable");
+    assert!(heads[0].item.is_none(), "a tombstone");
+    drop(heads);
+    assert!(vault.entries()[0].is_deleted());
+    assert_heap_holds("unlocked, after a delete", &[Canary::VaultKey]);
+    drop(vault);
+    assert_heap_clean("after a delete and lock");
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_a_change_of_password_and_kit() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(12);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    let old_kit = Text::of(Canary::KitCode);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    let request = RekeyRequest {
+        authorize: Authorize::Password(PASSWORD),
+        password: NewPassword::Set(NEW_PASSWORD),
+        kit: NewKit::Replace,
+        kdf_params: None,
+        now: T0 + 2,
+    };
+
+    set_phase(Phase::RekeyRefused);
+    let refused = vault.rekey(
+        &RekeyRequest {
+            authorize: Authorize::Password("not the password"),
+            ..request
+        },
+        &mut |_| unreachable!("no kit is shown"),
+    );
+    assert!(matches!(
+        refused,
+        Err(VaultError::WrongCredentialsOrDamaged)
+    ));
+    drop(refused);
+    assert_heap_holds(
+        "after a change refused for its password, unlocked",
+        &[Canary::VaultKey],
+    );
+
+    // Abandoned at the type-back: the new kit and Secret Key exist by then.
+    set_phase(Phase::RekeyAbandoned);
+    hold_freed();
+    let abandoned = vault.rekey(&request, &mut |kit| {
+        set_canary(Canary::NewKitCode, kit.code.as_bytes());
+        set_canary(Canary::NewSecretKey, &unsealed(&p, SECRET_KEY_NEXT));
+        None
+    });
+    assert!(matches!(abandoned, Err(VaultError::KitNotConfirmed)));
+    drop(abandoned);
+    learn_kit(SECOND);
+    release_held();
+    assert_heap_holds(
+        "after a change abandoned at the kit, unlocked",
+        &[Canary::VaultKey],
+    );
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+
+    change_password_and_kit(&p, &mut vault, T0 + 3);
+    let new_kit = Text::of(Canary::NewKitCode);
+    assert_heap_holds(
+        "after a credential change, unlocked",
+        &[Canary::NewVaultKey],
+    );
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::NewVaultKey);
+    drop(vault);
+    assert_heap_clean("after a credential change, read and lock");
+
+    set_phase(Phase::OpenAfterRekey);
+    let refused = Vault::open(&p, Unlock::Password(PASSWORD), OpenOptions::at(T0 + 4));
+    assert!(matches!(
+        refused,
+        Err(VaultError::WrongCredentialsOrDamaged)
+    ));
+    drop(refused);
+    let refused = Vault::open(
+        &p,
+        Unlock::KitCode(old_kit.as_str()),
+        OpenOptions::at(T0 + 4),
+    );
+    assert!(matches!(refused, Err(VaultError::KitCode(_))));
+    drop(refused);
+    assert_heap_clean("after the old password and the old kit are refused");
+    for unlock in [
+        Unlock::Password(NEW_PASSWORD),
+        Unlock::TouchId,
+        Unlock::KitCode(new_kit.as_str()),
+    ] {
+        let vault = open(&p, unlock, T0 + 5);
+        read_secret(&vault, &item_id, Canary::ItemSecret, Canary::NewVaultKey);
+        drop(vault);
+        assert_heap_clean("after an open with the new credentials, read and lock");
+    }
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_a_change_of_password_that_keeps_the_kit() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(13);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    let kit = Text::of(Canary::KitCode);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+
+    // Authorised by the kit, which stays: `R` is the same, `S` and `VK`
+    // are new.
+    set_phase(Phase::Rekey);
+    hold_freed();
+    let report = vault
+        .rekey(
+            &RekeyRequest {
+                authorize: Authorize::KitCode(kit.as_str()),
+                password: NewPassword::Set(NEW_PASSWORD),
+                kit: NewKit::Keep {
+                    current_code: kit.as_str(),
+                },
+                kdf_params: None,
+                now: T0 + 2,
+            },
+            &mut |_| unreachable!("the kit is kept"),
+        )
+        .expect("rekey");
+    assert!(report.finished && report.cleaned_up);
+    learn_sealed(&p, SECOND);
+    release_held();
+    assert_heap_holds(
+        "after a credential change, unlocked",
+        &[Canary::NewVaultKey],
+    );
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::NewVaultKey);
+    drop(vault);
+    assert_heap_clean("after a credential change, read and lock");
+
+    set_phase(Phase::OpenAfterRekey);
+    let refused = Vault::open(&p, Unlock::Password(PASSWORD), OpenOptions::at(T0 + 3));
+    assert!(matches!(
+        refused,
+        Err(VaultError::WrongCredentialsOrDamaged)
+    ));
+    drop(refused);
+    assert_heap_clean("after the old password is refused");
+    for unlock in [
+        Unlock::Password(NEW_PASSWORD),
+        Unlock::KitCode(kit.as_str()),
+    ] {
+        let vault = open(&p, unlock, T0 + 4);
+        read_secret(&vault, &item_id, Canary::ItemSecret, Canary::NewVaultKey);
+        drop(vault);
+        assert_heap_clean("after an open with the new password or the kit, read and lock");
+    }
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+fn restore_request(authorize: Authorize<'_>, now: u64) -> RestoreRequest<'_> {
+    RestoreRequest { authorize, now }
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_a_restore() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(14);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    let lost = add(&mut vault, NEW_ITEM_SECRET, T0 + 2);
+    let entry = vault.entries().iter().find(|e| e.item_id == lost);
+    let object = entry.expect("listed").heads[0].object_hash;
+    drop(vault);
+    // The object of the second commit goes missing (FORMAT §11.3).
+    world.tamper_remove("vault", &object_path(&object.0));
+
+    set_phase(Phase::Restore);
+    let vault = open(&p, Unlock::Password(PASSWORD), T0 + 3);
+    assert!(matches!(
+        vault.get(&lost),
+        Err(VaultError::MissingObject { .. })
+    ));
+    drop(vault);
+    assert_heap_clean("after a read of a missing object and lock");
+
+    let request = restore_request(Authorize::Password(PASSWORD), T0 + 4);
+    let declined = Vault::restore(&p, &request, &mut |_| None);
+    assert!(matches!(declined, Err(VaultError::RestoreDeclined)));
+    drop(declined);
+    assert_heap_clean("after a restore that was declined");
+
+    let (mut vault, report) =
+        Vault::restore(&p, &request, &mut |offer| Some(offer.suggested)).expect("restore");
+    assert!(report.finished && report.crossing.is_none() && report.quarantined > 0);
+    drop(report);
+    assert_eq!(vault.entries().len(), 1);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+
+    // What the restore set aside is deleted.
+    set_phase(Phase::Gc);
+    let policy = GcPolicy {
+        keep_history: None,
+        empty_quarantine: true,
+    };
+    let report = vault.gc(&policy, T0 + 5).expect("gc");
+    assert!(report.stopped_by.is_none() && report.quarantine_files > 0);
+    drop(report);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after a restore, gc, read and lock");
+
+    set_phase(Phase::PasswordOpen);
+    let vault = open(&p, Unlock::Password(PASSWORD), T0 + 6);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after an open of the restored vault, read and lock");
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_a_restore_across_a_credential_change() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(15);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    let old_kit = Text::of(Canary::KitCode);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    let before = world.snapshot("vault");
+    change_password_and_kit(&p, &mut vault, T0 + 2);
+    let new_kit = Text::of(Canary::NewKitCode);
+    drop(vault);
+    // The header of the new epoch is lost: the files of the old epoch are
+    // back, as from an older copy of the tree, beside the new manifests and
+    // objects.
+    let after = world.snapshot("vault");
+    world.restore("vault", &before);
+    for (path, data) in after.files() {
+        if !path.starts_with("headers/") {
+            world.tamper_write("vault", &path, &data);
+        }
+    }
+    drop((before, after));
+    assert_heap_clean("after a credential change and lock");
+
+    set_phase(Phase::RestoreAcrossRekey);
+    let newest = &mut |offer: &RestoreOffer| Some(offer.suggested);
+    for password in [PASSWORD, NEW_PASSWORD] {
+        let request = restore_request(Authorize::Password(password), T0 + 3);
+        let refused = Vault::restore(&p, &request, newest);
+        assert!(matches!(
+            refused,
+            Err(VaultError::NeedsKitCode(NeedsKit::OlderCredentials))
+        ));
+    }
+    let request = restore_request(Authorize::KitCode(new_kit.as_str()), T0 + 3);
+    let refused = Vault::restore(&p, &request, newest);
+    assert!(matches!(
+        refused,
+        Err(VaultError::WrongCredentialsOrDamaged)
+    ));
+    drop(refused);
+    assert_heap_clean("after restores refused for their credentials");
+
+    // The kit from before the change goes back to the state it belongs to.
+    let request = restore_request(Authorize::KitCode(old_kit.as_str()), T0 + 4);
+    let (vault, report) = Vault::restore(&p, &request, newest).expect("restore");
+    assert!(report.finished);
+    assert_eq!(
+        report.crossing,
+        Some(CredentialCrossing {
+            restored_epoch: 1,
+            newer_epoch: 2,
+        })
+    );
+    drop(report);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after a restore across a credential change, read and lock");
+
+    set_phase(Phase::PasswordOpen);
+    let refused = Vault::open(&p, Unlock::Password(NEW_PASSWORD), OpenOptions::at(T0 + 5));
+    assert!(matches!(
+        refused,
+        Err(VaultError::WrongCredentialsOrDamaged)
+    ));
+    drop(refused);
+    let vault = open(&p, Unlock::Password(PASSWORD), T0 + 5);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after an open with the password from before the change, read and lock");
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_a_backup_and_an_install_on_a_new_device() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(16);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    let kit = Text::of(Canary::KitCode);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    drop(vault);
+
+    set_phase(Phase::Backup);
+    let backup = world.storage("backup");
+    let report = p.backup(&backup, T0 + 2).expect("backup");
+    assert!(report.copied > 0 && report.skipped.is_empty());
+    drop(report);
+    assert_heap_clean("after a backup");
+
+    set_phase(Phase::Install);
+    let vaults = world.storage("vaults");
+    let report =
+        install_backup(&backup, &vaults, VAULT_ID, Policy::INSECURE_TEST_ONLY).expect("install");
+    assert!(report.copied > 0 && report.skipped.is_empty() && report.check.is_intact());
+    drop(report);
+    assert_heap_clean("after an install");
+
+    // The vault tree of the new device is `<vault id>/` of `vaults`.
+    let below = format!("{}/", VAULT_ID.to_hex());
+    let installed = world.snapshot("vaults");
+    let entries = installed.entries.iter();
+    let tree = TreeSnapshot {
+        entries: entries
+            .filter_map(|(path, e)| Some((path.strip_prefix(&below)?.to_owned(), e.clone())))
+            .collect(),
+        foreign: Default::default(),
+    };
+    world.restore("installed", &tree);
+    drop((below, installed, tree));
+
+    set_phase(Phase::KitOpenOnNewDevice);
+    let new_sealer = InsecureTestSealer::new();
+    let new_device = Parts {
+        vault_tree: world.storage("installed"),
+        ..parts(&world, "local-of-new-device", &new_sealer)
+    };
+    let (mut vault, report) = Vault::open(
+        &new_device,
+        Unlock::KitCode(kit.as_str()),
+        OpenOptions::at(T0 + 3),
+    )
+    .expect("open");
+    assert!(report.notices.contains(&Notice::NotCheckedForRollback));
+    drop(report);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    set_phase(Phase::Edit);
+    edit(&mut vault, &item_id, NEW_ITEM_SECRET, T0 + 4);
+    read_secret(&vault, &item_id, Canary::NewItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after an open of the installed vault, an edit, reads and lock");
+
+    set_phase(Phase::Teardown);
+    drop((p, new_device, backup, vaults, sealer, new_sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+#[test]
+fn no_secret_stays_on_the_heap_after_verify_and_gc() {
+    let _alone = alone();
+    start();
+    let world = SimWorld::new(17);
+    let sealer = InsecureTestSealer::new();
+    let p = parts(&world, "local", &sealer);
+    let mut vault = create(&p);
+    set_phase(Phase::CommitAndRead);
+    let item_id = add(&mut vault, ITEM_SECRET, T0 + 1);
+    // Enough commits that they remove manifests beyond the retained ones.
+    set_phase(Phase::Edit);
+    edit_many(&mut vault, &item_id, 41, T0 + 2);
+
+    set_phase(Phase::Verify);
+    let report = vault.verify().expect("verify");
+    assert!(report.keyed && report.is_intact() && report.revisions >= 42);
+    drop(report);
+    let report = p.verify_hashes().expect("verify");
+    assert!(!report.keyed && report.is_intact());
+    drop(report);
+    assert_heap_holds("after verify, unlocked", &[Canary::VaultKey]);
+
+    set_phase(Phase::Gc);
+    let policy = GcPolicy {
+        keep_history: Some(1),
+        empty_quarantine: true,
+    };
+    let plan = vault.gc_plan(&policy).expect("plan");
+    assert_eq!(plan.revisions_dropped, 40);
+    let report = vault.gc(&policy, T0 + 50).expect("gc");
+    assert!(report.stopped_by.is_none());
+    assert_eq!(report.revisions_dropped, 40);
+    drop((plan, report));
+    assert_heap_holds("after gc, unlocked", &[Canary::VaultKey]);
+
+    // Once no retained manifest names the dropped revisions, their objects
+    // are removed.
+    set_phase(Phase::Edit);
+    edit_many(&mut vault, &item_id, 20, T0 + 60);
+    set_phase(Phase::Gc);
+    let report = vault.gc(&policy, T0 + 90).expect("gc");
+    assert!(report.stopped_by.is_none());
+    assert!(report.manifests_removed > 0 && report.objects_removed >= 40);
+    drop(report);
+    set_phase(Phase::Verify);
+    let report = vault.verify().expect("verify");
+    assert!(report.is_intact() && report.unreferenced.is_empty());
+    drop(report);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after verify, gc, read and lock");
+
+    set_phase(Phase::PasswordOpen);
+    let vault = open(&p, Unlock::Password(PASSWORD), T0 + 100);
+    read_secret(&vault, &item_id, Canary::ItemSecret, Canary::VaultKey);
+    drop(vault);
+    assert_heap_clean("after an open of the collected vault, read and lock");
+
+    set_phase(Phase::Teardown);
+    drop((p, sealer, world));
+    assert_heap_clean("after everything is dropped");
+    reset();
+}
+
+/// The scanner must see what it is meant to see, or the tests above prove
 /// nothing.
 #[test]
 fn the_scanner_sees_canaries_left_on_the_heap() {
