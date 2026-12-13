@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "bur"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "burrowkey-core",
  "burrowkey-se",
@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "burrowkey-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "burrowkey-se"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "burrowkey-core",
  "chacha20poly1305",
