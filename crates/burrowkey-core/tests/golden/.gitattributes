@@ -1,0 +1,2 @@
+# Vault files are compared byte for byte: no end-of-line conversion.
+v1/** -text -diff
