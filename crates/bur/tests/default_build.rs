@@ -44,3 +44,13 @@ fn normal_build_never_uses_a_software_sealer_or_scripted_prompts() {
     assert!(!base.join("insecure-test-device-key").exists());
     let _ = std::fs::remove_dir_all(&h);
 }
+
+/// The session limits are constants: the variables that shorten them for
+/// the tests are not even named in a normal build.
+#[test]
+fn the_binary_does_not_know_the_session_test_variables() {
+    let bin = std::fs::read(BIN).unwrap();
+    // Split so that this test's own binary is no false alarm.
+    let name = [&b"BUR_TEST_"[..], &b"SESSION"[..]].concat();
+    assert!(!bin.windows(name.len()).any(|w| w == name.as_slice()));
+}

@@ -211,9 +211,16 @@ fn help_and_usage_need_no_vault() {
     let r = h.run(&["--help"], "");
     r.ok();
     assert!(r.out.contains("add TYPE NAME"));
+    assert!(r
+        .out
+        .contains("\n  unlock                Unlock once for this terminal"));
+    assert!(r
+        .out
+        .contains("\n  lock                  Lock this terminal again now"));
+    assert!(!r.out.contains("agent"), "the agent is not a command");
     for cmd in [
         "add", "get", "ls", "edit", "rm", "run", "import", "key", "check", "init", "history",
-        "backup", "restore", "export", "gc",
+        "backup", "restore", "export", "gc", "unlock", "lock",
     ] {
         let r = h.run(&[cmd, "--help"], "");
         assert_eq!(r.code, Some(0), "{cmd} --help");
