@@ -1,6 +1,6 @@
 # Threat model
 
-Status: published with v0.1.0 (2026-12-12). The vault format (`FORMAT.md`), the command line `bur` and the Secure Enclave sealer are implemented. The opt-in unlocked session (`bur unlock`, phase 3) is implemented but not yet in a release. The SSH agent, the signed app and sync (phases 4 to 6 below) are not built; rows that name those phases describe intent. No cryptographer has reviewed this or the format, and no review is planned; assurance rests on our own tests and on the repository being public. Test counts are stated once, in the Status section of `FORMAT.md`, and are not repeated here.
+Status: published with v0.1.0 (2026-12-12). The vault format (`FORMAT.md`), the command line `bur` and the Secure Enclave sealer are implemented. The opt-in unlocked session (`bur unlock`, phase 3) is implemented, from v0.2.0; `bur unlock` was tried once with a real Touch ID prompt, from Terminal, on one Mac. The SSH agent, the signed app and sync (phases 4 to 6 below) are not built; rows that name those phases describe intent. No cryptographer has reviewed this or the format, and no review is planned; assurance rests on our own tests and on the repository being public. Test counts are stated once, in the Status section of `FORMAT.md`, and are not repeated here.
 
 Fixed decisions this document assumes: device Secret Key mandatory from v1, macOS 26 minimum, no iOS, single user, symmetric cryptography only.
 

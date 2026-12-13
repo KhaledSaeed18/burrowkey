@@ -6,7 +6,7 @@ A local-first, zero-knowledge secrets manager for developers. Passwords, API
 keys, per-project environment variables, SSH keys and files live in one
 encrypted vault on your Mac. The command is `bur`.
 
-> **Status: early release (0.1), not ready to be the only copy of your
+> **Status: early release (0.2), not ready to be the only copy of your
 > secrets.** The cryptographic design has not been reviewed by a
 > cryptographer, and Touch ID has been tested on one Mac, from Terminal
 > only. The vault format is frozen as of v0.1.0. Keep a backup and your
