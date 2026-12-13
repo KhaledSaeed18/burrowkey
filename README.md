@@ -19,6 +19,9 @@ encrypted vault on your Mac. The command is `bur`.
 - Unlock with Touch ID; the master password and a device-bound Secret Key
   (sealed by the Secure Enclave) protect the vault, and a printed Emergency
   Kit recovers it on a new Mac.
+- Every command asks for a touch. `bur unlock` keeps one terminal unlocked
+  instead (10 minutes idle, 8 hours at most, until the Mac sleeps); `bur lock`
+  ends it.
 - `bur run` starts a command with a project's secrets, so they stay out of
   `.env` files and shell history.
 - Secret values are never passed as command-line arguments and never printed
