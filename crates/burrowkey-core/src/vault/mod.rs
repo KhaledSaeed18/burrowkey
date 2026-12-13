@@ -56,7 +56,7 @@ use std::fmt;
 use zeroize::Zeroizing;
 
 use crate::fs::Storage;
-use crate::keys::{KitCodeError, Policy, RandomError};
+use crate::keys::{KitCodeError, Policy, RandomError, VaultKey, KEY_LEN};
 use crate::local::LocalTree;
 use crate::record::{DeviceId, Entry, Hash32, Item, ItemId, Record, RevId, VersionVector};
 use crate::sealer::DeviceSealer;
@@ -118,6 +118,11 @@ pub enum Unlock<'a> {
     KitCode(&'a str),
     /// The Touch ID blob (§4.4). Never enough for a credential change.
     TouchId,
+    /// The vault key an earlier open established ([`Vault::session_key`]).
+    /// Checked like the Touch ID path once the key is known, and no more
+    /// than Touch ID: never enough for a credential change, and refused
+    /// wherever the state on disk calls for the password or the kit.
+    Session(&'a SessionKey),
 }
 
 impl fmt::Debug for Unlock<'_> {
@@ -126,7 +131,47 @@ impl fmt::Debug for Unlock<'_> {
             Unlock::Password(_) => "Password(<redacted>)",
             Unlock::KitCode(_) => "KitCode(<redacted>)",
             Unlock::TouchId => "TouchId",
+            Unlock::Session(_) => "Session(<redacted>)",
         })
+    }
+}
+
+/// The vault key of one epoch, taken out of an open vault so that a later
+/// open needs no credential ([`Unlock::Session`]). It is the key the Touch
+/// ID blob wraps (§4.4): whoever holds it reads and writes the vault until
+/// the next credential change. Wiped on drop.
+pub struct SessionKey {
+    epoch: u32,
+    vk: VaultKey,
+}
+
+impl SessionKey {
+    /// A session key from its parts, as [`SessionKey::epoch`] and
+    /// [`SessionKey::as_bytes`] gave them.
+    pub fn from_bytes(epoch: u32, key: &[u8; KEY_LEN]) -> Self {
+        SessionKey {
+            epoch,
+            vk: VaultKey::from_bytes(key),
+        }
+    }
+
+    /// The epoch the key belongs to.
+    pub fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    /// The key bytes. Secret.
+    pub fn as_bytes(&self) -> &[u8; KEY_LEN] {
+        self.vk.as_bytes()
+    }
+}
+
+impl fmt::Debug for SessionKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SessionKey")
+            .field("epoch", &self.epoch)
+            .field("key", &"<redacted>")
+            .finish()
     }
 }
 
@@ -517,6 +562,11 @@ impl<V: Storage, L: Storage, D: DeviceSealer> Vault<'_, V, L, D> {
 
     pub fn mode(&self) -> Mode {
         self.session.mode
+    }
+
+    /// The vault key of the current epoch, for [`Unlock::Session`].
+    pub fn session_key(&self) -> SessionKey {
+        SessionKey::from_bytes(self.session.key.epoch(), self.session.key.vk.as_bytes())
     }
 
     /// Every item, with its heads, history and overview, from the manifest

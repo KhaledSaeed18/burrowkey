@@ -17,7 +17,8 @@ use super::journal::{self, JournalOutcome};
 use super::newdevice;
 use super::store::{covers, EpochKey, FoundHeader, Loaded, VaultTree, MAX_MANIFESTS_TRIED};
 use super::{
-    Inspection, Mode, Notice, OpenOptions, OpenReport, Parts, Session, Unlock, Vault, VaultId,
+    Inspection, Mode, Notice, OpenOptions, OpenReport, Parts, Session, SessionKey, Unlock, Vault,
+    VaultId,
 };
 
 /// An unlocked header: the epoch's keys and its Secret Key.
@@ -236,6 +237,7 @@ fn open_with_hwm<V: Storage, L: Storage, D: DeviceSealer>(
             unlock_kit(&found.header, &kit)?
         }
         Unlock::TouchId => unlock_touch_id(parts, &found.header, hwm)?,
+        Unlock::Session(session) => unlock_session(&found.header, hwm, session)?,
     };
 
     // §11.2
@@ -262,7 +264,7 @@ fn open_with_hwm<V: Storage, L: Storage, D: DeviceSealer>(
     if via_kit {
         ensure_sealed_secret_key(parts, &opened, notices)?;
     }
-    if !matches!(unlock, Unlock::TouchId) {
+    if !matches!(unlock, Unlock::TouchId | Unlock::Session(_)) {
         ensure_se_slot(parts, &opened.key)?;
     }
 
@@ -576,6 +578,20 @@ fn unlock_touch_id<V: Storage, L: Storage, D: DeviceSealer>(
         .try_into()
         .map_err(|_| VaultError::TouchIdUnavailable)?;
     let unlocked = header.unlock_with_vault_key(VaultKey::from_bytes(vk))?;
+    Ok(Opened {
+        key: EpochKey::new(header.clone(), unlocked.vault_key),
+        secret_key: unlocked.secret_key,
+    })
+}
+
+/// A session key: `VK` is already known, so from here on this is the Touch
+/// ID path (§4.4), with `header_mac` checking the key against the one
+/// header `hwm` names. A key of another epoch is a wrong credential.
+fn unlock_session(header: &Header, hwm: &Hwm, session: &SessionKey) -> Result<Opened, VaultError> {
+    if session.epoch() != hwm.epoch {
+        return Err(VaultError::WrongCredentialsOrDamaged);
+    }
+    let unlocked = header.unlock_with_vault_key(VaultKey::from_bytes(session.as_bytes()))?;
     Ok(Opened {
         key: EpochKey::new(header.clone(), unlocked.vault_key),
         secret_key: unlocked.secret_key,

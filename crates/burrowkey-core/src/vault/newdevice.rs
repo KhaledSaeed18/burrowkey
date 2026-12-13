@@ -29,7 +29,7 @@ pub(super) fn open_new_device<V: Storage, L: Storage, D: DeviceSealer>(
         // §4.1: on a new device an older kit cannot be named as such here;
         // see `unlock_newest` for the check that replaces it.
         Unlock::KitCode(code) => adopt(parts, decode_kit(&parts.vault_id, code, 0)?, opts, notices),
-        Unlock::Password(_) | Unlock::TouchId => {
+        Unlock::Password(_) | Unlock::TouchId | Unlock::Session(_) => {
             Err(VaultError::NeedsKitCode(NeedsKit::NoLocalState))
         }
     }

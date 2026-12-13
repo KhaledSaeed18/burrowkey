@@ -93,8 +93,8 @@ pub(super) fn open_journal<V: Storage, L: Storage, D: DeviceSealer>(
                 return Err(VaultError::PendingChangeDamaged);
             }
             // §4.4: Touch ID is not offered while a change is pending (its
-            // blob was deleted in step 1).
-            if matches!(unlock, Unlock::TouchId) {
+            // blob was deleted in step 1), and a session counts for no more.
+            if matches!(unlock, Unlock::TouchId | Unlock::Session(_)) {
                 return Err(VaultError::NeedsPasswordOrKit);
             }
             Ok(JournalOutcome::UndoAfterUnlock(hwm.clone()))
@@ -140,8 +140,9 @@ fn open_committed<V: Storage, L: Storage, D: DeviceSealer>(
             }
             unlock_kit(&found.header, &kit)?
         }
-        // §4.4: `se_slot` was deleted in §9 step 1.
-        Unlock::TouchId => return Err(VaultError::NeedsPasswordOrKit),
+        // §4.4: `se_slot` was deleted in §9 step 1; a session counts for no
+        // more than Touch ID.
+        Unlock::TouchId | Unlock::Session(_) => return Err(VaultError::NeedsPasswordOrKit),
     };
     if !opened.key.kcv_matches(&parts.vault_id, &p.kcv) {
         return Err(VaultError::UntrustedHeader);
