@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+mod agent;
 mod args;
 mod clipboard;
 mod cmd_backup;
@@ -19,6 +20,7 @@ mod cmd_init;
 mod cmd_items;
 mod cmd_key;
 mod cmd_run;
+mod cmd_unlock;
 mod device;
 mod dotenv;
 mod editor;
@@ -51,6 +53,9 @@ Daily:
   ls [TEXT]             List and search items; never shows a secret
   edit NAME             Change an item (--set FIELD, --unset FIELD)
   run -- COMMAND        Run a command with a project's secrets
+  unlock                Unlock once for this terminal: the commands after it
+                        need no touch (10 minutes idle, 8 hours at most)
+  lock                  Lock this terminal again now; --all locks every one
 
 Also:
   init                  Create the vault and its Emergency Kit (also written
@@ -155,6 +160,10 @@ fn dispatch(argv: &[OsString]) -> Result<u8> {
         "restore" => cmd_backup::restore(rest, sealer),
         "export" => cmd_export::run(rest, sealer),
         "gc" => cmd_gc::run(rest, sealer),
+        "unlock" => cmd_unlock::unlock(rest, sealer),
+        "lock" => cmd_unlock::lock(rest),
+        // Not a command for people: `bur unlock` starts its agent this way.
+        agent::AGENT_COMMAND => Ok(agent::serve()),
         other => Err(CliError::usage(format!(
             "Unknown command {other:?}. See `bur --help`."
         ))),

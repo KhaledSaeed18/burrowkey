@@ -1,7 +1,9 @@
 //! Finding the vault, unlocking it, and telling the user what the open
 //! found. Shared by every command that reads or writes items.
 //!
-//! The unlock order (FORMAT §10):
+//! The unlock order (FORMAT §10). Before it, a command that Touch ID alone
+//! would open uses this terminal's unlocked session if `bur unlock` started
+//! one (`agent.rs`); a command that brings its own credential never does.
 //! 1. `inspect` decides from local state alone, before any password work,
 //!    which credential applies, and the user is told why when it is not the
 //!    usual one (a credential change in progress, a new Mac, ...).
@@ -22,6 +24,7 @@ use burrowkey_core::vault::{
 };
 use zeroize::Zeroizing;
 
+use crate::agent;
 use crate::device;
 use crate::errors::{kit_sentence, vault_sentence, CliError, Result};
 use crate::paths::Paths;
@@ -115,9 +118,48 @@ enum Want {
 
 const ATTEMPTS: u32 = 3;
 
-/// Opens the vault with the usual unlock order; prints notices.
+/// Opens the vault with this terminal's unlocked session if there is one,
+/// otherwise with the usual unlock order; prints notices.
 pub fn open<'p, D: DeviceSealer>(ctx: &'p Ctx<D>, p: &mut Prompter) -> Result<OpenVault<'p, D>> {
+    if let Some(v) = open_with_session(ctx) {
+        return Ok(v);
+    }
     open_with(ctx, p, None, true)
+}
+
+/// Opens with the key this terminal's session holds. `None` when there is
+/// no session, when the vault's state asks for the password or the kit, or
+/// when the key does not open the vault (the credentials changed, the vault
+/// was restored): that session is ended and the caller unlocks as usual.
+///
+/// Only [`open`] and `bur unlock` come here. The commands Touch ID is not
+/// enough for (FORMAT §4.4) open with a credential they asked for, through
+/// [`open_with`], which never looks at the session.
+pub fn open_with_session<D: DeviceSealer>(ctx: &Ctx<D>) -> Option<OpenVault<'_, D>> {
+    let parts = &ctx.parts;
+    let (vault_id, key) = agent::get(&ctx.paths.base)?;
+    if !matches!(inspect(parts), Ok(Inspection::Ready { .. })) {
+        return None;
+    }
+    let opened = if vault_id == parts.vault_id {
+        Vault::open(parts, Unlock::Session(&key), OpenOptions::at(time::now()))
+    } else {
+        Err(VaultError::WrongCredentialsOrDamaged)
+    };
+    match opened {
+        Ok((v, report)) => {
+            print_report(&report);
+            Some(v)
+        }
+        // The files could not be read: that says nothing about the key.
+        Err(VaultError::Storage(_)) => None,
+        Err(_) => {
+            if let Ok(dir) = agent::socket_dir(&ctx.paths.base) {
+                agent::lock(&dir, agent::this_session());
+            }
+            None
+        }
+    }
 }
 
 /// Opens with `given` (one attempt), or with Touch ID first when
