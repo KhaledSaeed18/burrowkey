@@ -156,6 +156,8 @@ While `pending` exists, Touch ID is refused and the password or kit is asked for
 
 Touch ID alone never authorises a credential change, a new kit, an export of everything, or `restore --accept-older`. Those require the master password or `R`.
 
+An unlocked session (`bur unlock`) is `VK` of one epoch held in the memory of a background process. It writes nothing to either tree and adds no file format. An open with it takes the Touch ID path from the point where `VK` is known: the same header check, the same refusal while `pending` exists, and no more authority than Touch ID. It does not rebuild `se_slot`, and a key of an epoch other than the one `hwm` names is refused as a wrong credential.
+
 ## 5. Headers
 
 One immutable header exists per epoch, written as two identical files. Length must be exactly 465 bytes; the reader checks the file size before reading. On open, a missing or damaged copy is rewritten from the good one.
