@@ -33,7 +33,14 @@ encrypted vault on your Mac. The command is `bur`.
 
 ## Install
 
-Download `bur-<version>-aarch64-apple-darwin.tar.gz` from the
+With [Homebrew](https://brew.sh), on an Apple-silicon Mac with macOS 26 or
+later:
+
+```sh
+brew install khaledsaeed18/burrowkey/bur
+```
+
+Or download `bur-<version>-aarch64-apple-darwin.tar.gz` from the
 [releases page](https://github.com/KhaledSaeed18/burrowkey/releases), then
 check it and put `bur` on your `PATH`:
 
@@ -44,9 +51,10 @@ tar -xzf bur-*.tar.gz
 sudo install bur-*/bur /usr/local/bin/bur
 ```
 
-The binary is not notarised by Apple. If macOS refuses to run it, remove the
-quarantine mark with `xattr -d com.apple.quarantine /usr/local/bin/bur`, or
-build it yourself as below.
+The binary is not notarised by Apple. If macOS refuses to run a downloaded
+copy, remove the quarantine mark with
+`xattr -d com.apple.quarantine /usr/local/bin/bur`, or build it yourself as
+below. A copy installed by Homebrew is not quarantined.
 
 ## Build
 
