@@ -31,7 +31,7 @@ encrypted vault on your Mac. The command is `bur`.
 ## Requirements
 
 - macOS 26 or later on a Mac with a Secure Enclave
-- Rust 1.88 or later
+- Rust 1.89 or later
 - Xcode Command Line Tools (the Secure Enclave shim is compiled with `swiftc`)
 
 ## Install

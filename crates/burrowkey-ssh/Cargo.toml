@@ -1,0 +1,20 @@
+[package]
+name = "burrowkey-ssh"
+description = "The SSH agent protocol, SSH key files and signing for burrowkey (no I/O)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Key files (OpenSSH format, with bcrypt-pbkdf for a passphrase) and
+# signing. Ed25519 and ECDSA P-256 and P-384 only (PRODUCT §9, decision 10).
+ssh-key = { version = "0.7", default-features = false, features = ["alloc", "ed25519", "p256", "p384", "encryption"] }
+signature = "3"
+
+[dev-dependencies]
+sha2 = "0.11"
+
+[lints.rust]
+unsafe_code = "forbid"
