@@ -5,7 +5,7 @@ members = ["crates/burrowkey-core", "crates/bur", "crates/burrowkey-se"]
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "Apache-2.0"
 publish = false
 

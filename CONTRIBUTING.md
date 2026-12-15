@@ -12,7 +12,7 @@ small, careful changes are the most useful.
 
 ## Setup
 
-You need macOS 26 or later, Rust 1.85 or later, and the Xcode Command Line
+You need macOS 26 or later, Rust 1.88 or later, and the Xcode Command Line
 Tools.
 
 ```sh

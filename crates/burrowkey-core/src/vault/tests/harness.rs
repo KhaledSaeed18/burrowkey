@@ -720,7 +720,7 @@ fn picked_for_level_2(scenario: usize, k: u64, mode: usize, steps: u64) -> bool 
     x ^= x >> 33;
     x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
     x ^= x >> 33;
-    x % rate == 0
+    x.is_multiple_of(rate)
 }
 
 /// One level-1 case, and its level-2 cases if picked.
