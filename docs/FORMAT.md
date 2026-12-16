@@ -98,7 +98,7 @@ These are local files, outside the frozen format; nothing in the vault tree chan
 
 `ssh-keys` is UTF-8 text, one key per line, replaced whole under `lock` by `bur ssh enable` and `disable`, and by `edit`, `rm` and `history --restore` when they change an item it names. Each line is the item ID in 32 lowercase hex, one space, and the public key as in `authorized_keys` (algorithm, base64 of the wire form, and the item's name as the comment). A line that does not parse is skipped. The file is removed when it would be empty. The agent uses it only to choose which item to open: a signature is made only after the private key decrypted from that item has been checked to belong to the public key the client asked for.
 
-`ssh-agent.log` is appended by the agent, one line per decision: a local time to the second, then what was signed or refused, for whom and why. It holds item names, fingerprints and program names, never a key, a signature or the data signed. Each line is one append, without the lock. The file is created `0600` and opened without following links; if another user owns it, nothing is written. Past 256 KiB it is renamed to `ssh-agent.log.1`, replacing the previous one.
+`ssh-agent.log` is appended by the agent, one line per decision: a local time to the second, then what was signed or refused, for whom and why; also the notes of an open the agent made (§10), which a command would have printed. It holds item names, fingerprints and program names, never a key, a signature or the data signed. Each line is one append, without the lock. The file is created `0600` and opened without following links; if another user owns it, nothing is written. Past 256 KiB it is renamed to `ssh-agent.log.1`, replacing the previous one.
 
 ## 4. Keys
 

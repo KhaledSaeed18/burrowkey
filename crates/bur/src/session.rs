@@ -178,9 +178,11 @@ pub enum NotOpened {
 /// Opens with Touch ID and nothing else: for the SSH agent, which has no
 /// terminal to ask for a password on. Never prompts in a terminal and
 /// never repairs what needs one.
+/// Also returns, as sentences, what the open did or found on the way (the
+/// notes a command prints), for a caller without a terminal to record.
 pub fn open_touch_id_only<D: DeviceSealer>(
     ctx: &Ctx<D>,
-) -> std::result::Result<OpenVault<'_, D>, NotOpened> {
+) -> std::result::Result<(OpenVault<'_, D>, Vec<String>), NotOpened> {
     let parts = &ctx.parts;
     match inspect(parts) {
         Ok(Inspection::Ready { touch_id: true }) => {}
@@ -188,7 +190,13 @@ pub fn open_touch_id_only<D: DeviceSealer>(
         Err(e) => return Err(NotOpened::Failed(vault_sentence(&e))),
     }
     match Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now())) {
-        Ok((v, _report)) => Ok(v),
+        Ok((v, report)) => {
+            let mut notes: Vec<String> = report.notices.iter().map(notice_sentence).collect();
+            if report.mode == Mode::ReadOnly && notes.is_empty() {
+                notes.push("the vault is open read-only.".into());
+            }
+            Ok((v, notes))
+        }
         Err(VaultError::PromptCancelled) => Err(NotOpened::Cancelled),
         Err(
             VaultError::TouchIdUnavailable

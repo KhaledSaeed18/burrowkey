@@ -1,6 +1,7 @@
 //! `bur ssh`: the SSH agent's keys and its launchd job (see `ssh_agent.rs`).
 
 use std::ffi::OsString;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -37,6 +38,10 @@ refuses requests that come through a forwarded agent (ssh -A).
   status          Whether the agent is installed, and what ssh is told
   log [-n N]      The agent's last N decisions (default 20): what it signed,
                   what it refused and why
+
+ssh finds the agent through ~/.ssh/config (`install` prints the line). Git
+signs commits with ssh-keygen, which reads only SSH_AUTH_SOCK: to sign
+commits with the agent, set that too (`install` prints the line).
 
 Changing or deleting an enabled item keeps the agent's list up to date.
 ";
@@ -288,6 +293,16 @@ fn tilde(p: &Path) -> String {
     p.display().to_string()
 }
 
+/// The shell line that points `SSH_AUTH_SOCK` at the agent, for git.
+fn auth_sock_line(socket: &Path) -> String {
+    let shown = tilde(socket);
+    let path = match shown.strip_prefix("~/") {
+        Some(rest) => format!("$HOME/{rest}"),
+        None => shown,
+    };
+    format!("export SSH_AUTH_SOCK=\"{path}\"")
+}
+
 fn identity_agent_line(socket: &Path) -> String {
     format!("IdentityAgent \"{}\"", tilde(socket))
 }
@@ -328,7 +343,11 @@ fn install(argv: &[OsString]) -> Result<u8> {
     let paths = Paths::locate()?;
     let socket = ssh_agent::socket_path(&paths.base)?;
     let dir = socket.parent().expect("the socket is in a folder");
-    std::fs::create_dir_all(&paths.base)
+    // Private, like every folder bur makes, also before `bur init`.
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&paths.base)
         .map_err(|e| CliError::fail(format!("Could not create {}: {e}.", paths.base.display())))?;
     crate::agent::private_dir(dir)?;
     let program = program_path()?;
@@ -367,6 +386,10 @@ fn install(argv: &[OsString]) -> Result<u8> {
             identity_agent_line(&socket)
         );
     }
+    eprintln!(
+        "To sign git commits with it as well (git uses ssh-keygen, which does not read\n~/.ssh/config), add this to your shell's startup file, such as ~/.zshrc:\n\n    {}\n\nThat also makes ssh-add and other tools use this agent instead of the system's.\n",
+        auth_sock_line(&socket)
+    );
     let offered = match local_store()? {
         Some((_, store)) => ssh_keys::read(&store)?.len(),
         None => 0,
@@ -468,7 +491,16 @@ fn status(argv: &[OsString]) -> Result<u8> {
     } else {
         out.push_str("installed   no: run `bur ssh install`\n");
     }
-    out.push_str(&format!("socket      {}\n", tilde(&socket)));
+    let folder_there = socket.parent().is_some_and(Path::is_dir);
+    out.push_str(&format!(
+        "socket      {}{}\n",
+        tilde(&socket),
+        if folder_there || !plist_file.exists() {
+            ""
+        } else {
+            " (its folder is missing: run `bur ssh install` again)"
+        }
+    ));
     out.push_str(&format!(
         "ssh config  {}\n",
         if ssh_config_points_here(&socket) {
@@ -477,6 +509,18 @@ fn status(argv: &[OsString]) -> Result<u8> {
             format!(
                 "~/.ssh/config does not mention it; add `{}`",
                 identity_agent_line(&socket)
+            )
+        }
+    ));
+    let git_here = std::env::var_os("SSH_AUTH_SOCK").is_some_and(|v| Path::new(&v) == socket);
+    out.push_str(&format!(
+        "git         {}\n",
+        if git_here {
+            "SSH_AUTH_SOCK points at the agent, so git can sign commits with it".to_owned()
+        } else {
+            format!(
+                "SSH_AUTH_SOCK points elsewhere; to sign commits, `{}`",
+                auth_sock_line(&socket)
             )
         }
     ));

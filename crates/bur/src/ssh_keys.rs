@@ -23,7 +23,7 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
-use burrowkey_core::fs::{DiskStorage, FsError, RelPath, Storage};
+use burrowkey_core::fs::{DiskStorage, FsError, LockGuard, RelPath, Storage};
 use burrowkey_core::record::{FieldValue, Item, ItemId};
 use burrowkey_ssh::key::{
     algorithm_of, fingerprint, public_key_from_openssh, public_key_line, public_key_line_parts,
@@ -78,6 +78,14 @@ impl Offered {
 
 fn rel(s: &str) -> Result<RelPath> {
     RelPath::new(s).map_err(CliError::from_fs)
+}
+
+/// The local tree's lock if nobody holds it now: `Ok(None)` if someone does.
+/// Held only to see that it is free; the vault takes it again to open.
+pub fn try_lock(local: &DiskStorage) -> Result<Option<Box<dyn LockGuard>>> {
+    local
+        .try_lock_exclusive(&rel("lock")?)
+        .map_err(CliError::from_fs)
 }
 
 /// The keys offered. A line that does not parse is skipped: the agent

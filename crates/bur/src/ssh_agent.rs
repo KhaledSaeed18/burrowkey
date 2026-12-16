@@ -21,11 +21,12 @@
 //! What it offers them is the list of enabled public keys, and a prompt.
 
 use std::io::{ErrorKind, Read, Write};
+use std::os::fd::RawFd;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use burrowkey_ssh::proto::{self, Connection, Identity, Refusal, Request};
@@ -56,6 +57,13 @@ const IDLE_EXIT: Duration = Duration::from_secs(10 * 60);
 const CONNECTION_IDLE: Duration = Duration::from_secs(10 * 60);
 /// Connections served at once; more are closed at once.
 const MAX_CONNECTIONS: usize = 32;
+/// Signature requests that may wait for the one prompt at a time; more are
+/// refused at once, so that nothing can line up a row of prompts.
+const MAX_WAITING: usize = 2;
+/// How long a signature request may wait for the prompt or for the vault's
+/// lock (a `bur` command waiting for its own Touch ID holds it) before it
+/// is refused.
+const WAIT_LIMIT: Duration = Duration::from_secs(60);
 
 /// `sun_path` holds 104 bytes on macOS, one of them the terminator.
 const SOCKET_PATH_MAX: usize = 103;
@@ -141,6 +149,8 @@ struct Shared {
     base: PathBuf,
     /// One prompt, and one open vault, at a time.
     signing: Mutex<()>,
+    /// Signature requests waiting for `signing`.
+    waiting: AtomicUsize,
     active: AtomicUsize,
     last_seen: Mutex<Instant>,
 }
@@ -210,6 +220,7 @@ pub fn serve() -> u8 {
     let shared = Arc::new(Shared {
         base: paths.base,
         signing: Mutex::new(()),
+        waiting: AtomicUsize::new(0),
         active: AtomicUsize::new(0),
         last_seen: Mutex::new(Instant::now()),
     });
@@ -283,14 +294,20 @@ fn serve_connection(mut conn: UnixStream, shared: &Shared) {
             let _ = conn.write_all(&proto::failure());
             return;
         };
-        let reply = answer(request, &mut state, &peer, shared);
+        let reply = answer(request, &mut state, &peer, fd, shared);
         if conn.write_all(&reply).is_err() {
             return;
         }
     }
 }
 
-fn answer(request: Request<'_>, state: &mut Connection, peer: &Peer, shared: &Shared) -> Vec<u8> {
+fn answer(
+    request: Request<'_>,
+    state: &mut Connection,
+    peer: &Peer,
+    fd: RawFd,
+    shared: &Shared,
+) -> Vec<u8> {
     match request {
         Request::List => {
             if state.is_forwarded() {
@@ -317,7 +334,7 @@ fn answer(request: Request<'_>, state: &mut Connection, peer: &Peer, shared: &Sh
                 proto::failure()
             }
         },
-        Request::Sign { key, data, .. } => match sign(key, data, state, peer, shared) {
+        Request::Sign { key, data, .. } => match sign(key, data, state, peer, fd, shared) {
             Some(signature) => proto::signature(&signature),
             None => proto::failure(),
         },
@@ -389,8 +406,10 @@ fn sign(
     data: &[u8],
     state: &Connection,
     peer: &Peer,
+    fd: RawFd,
     shared: &Shared,
 ) -> Option<Vec<u8>> {
+    let arrived = Instant::now();
     let signed = classify(data);
     if let Err(r) = state.check(key, signed.as_ref()) {
         shared.log(&format!(
@@ -422,10 +441,8 @@ fn sign(
         peer.describe()
     );
 
-    let _one_at_a_time = shared
-        .signing
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    // One prompt, and one open vault, at a time.
+    let _one_at_a_time = wait_for_turn(shared, fd, arrived, &told)?;
     let ctx =
         match session::load(|base, id| device::agent_sealer(base, id, reason, PROMPT_DEADLINE)) {
             Ok(ctx) => ctx,
@@ -434,8 +451,32 @@ fn sign(
                 return None;
             }
         };
+    // A `bur` command holds the vault's lock while it waits for its own
+    // Touch ID, without a deadline: wait for it only so long.
+    loop {
+        match ssh_keys::try_lock(&ctx.parts.local_tree) {
+            Ok(Some(_free)) => break,
+            Ok(None) => {}
+            // The open reports it properly.
+            Err(_) => break,
+        }
+        if let Some(why) = give_up(fd, arrived) {
+            shared.log(&format!("refused {told}: {why}"));
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if !client_connected(fd) {
+        shared.log(&format!("dropped {told}: the program that asked has gone"));
+        return None;
+    }
     let v = match session::open_touch_id_only(&ctx) {
-        Ok(v) => v,
+        Ok((v, notes)) => {
+            for note in notes {
+                shared.log(&format!("note from opening the vault: {note}"));
+            }
+            v
+        }
         Err(NotOpened::Cancelled) => {
             shared.log(&format!(
                 "refused {told}: Touch ID was cancelled or not answered"
@@ -497,6 +538,83 @@ fn sign(
             None
         }
     }
+}
+
+/// Waits for the one prompt at a time, as one of at most `MAX_WAITING`,
+/// while the client is still there and for at most `WAIT_LIMIT`.
+fn wait_for_turn<'a>(
+    shared: &'a Shared,
+    fd: RawFd,
+    arrived: Instant,
+    told: &str,
+) -> Option<std::sync::MutexGuard<'a, ()>> {
+    let try_now = || match shared.signing.try_lock() {
+        Ok(g) => Some(g),
+        Err(TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    };
+    if let Some(g) = try_now() {
+        return Some(g);
+    }
+    if shared.waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
+        shared.waiting.fetch_sub(1, Ordering::SeqCst);
+        shared.log(&format!(
+            "refused {told}: too many signature requests are already waiting"
+        ));
+        return None;
+    }
+    let got = loop {
+        if let Some(g) = try_now() {
+            break Some(g);
+        }
+        if let Some(why) = give_up(fd, arrived) {
+            shared.log(&format!("refused {told}: {why}"));
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    shared.waiting.fetch_sub(1, Ordering::SeqCst);
+    got
+}
+
+/// Why a waiting request should stop waiting, if it should.
+fn give_up(fd: RawFd, arrived: Instant) -> Option<&'static str> {
+    if !client_connected(fd) {
+        return Some("the program that asked has gone");
+    }
+    if arrived.elapsed() >= WAIT_LIMIT {
+        return Some("it waited a minute for another request or a bur command to finish");
+    }
+    None
+}
+
+/// Whether the client still holds its end of the connection. A client that
+/// sent more requests meanwhile is still there.
+fn client_connected(fd: RawFd) -> bool {
+    let mut p = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: poll on one descriptor the connection owns, without waiting.
+    let rc = unsafe { libc::poll(&mut p, 1, 0) };
+    if rc <= 0 {
+        return true;
+    }
+    if p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+        return false;
+    }
+    let mut byte = 0u8;
+    // SAFETY: peeks at most one byte into `byte`; nothing is consumed.
+    let n = unsafe {
+        libc::recv(
+            fd,
+            (&mut byte as *mut u8).cast(),
+            1,
+            libc::MSG_PEEK | libc::MSG_DONTWAIT,
+        )
+    };
+    n != 0
 }
 
 /// Printable ASCII only, at most 64 characters: what a client sends ends up

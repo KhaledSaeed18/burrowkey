@@ -102,6 +102,10 @@ ssh -T git@github.com         # Touch ID, then you are in
 bur ssh log                   # what the agent signed and refused, and why
 ```
 
+Git signs commits with `ssh-keygen`, which finds the agent only through
+`SSH_AUTH_SOCK`, not `~/.ssh/config`; `bur ssh install` prints the line to
+add to your shell's startup file for that.
+
 Run `bur --help` or `bur COMMAND --help` for everything else.
 
 ## Design

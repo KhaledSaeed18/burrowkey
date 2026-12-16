@@ -215,6 +215,33 @@ impl Client {
             .collect()
     }
 
+    /// Sends a signature request without waiting for the reply.
+    fn send_sign(&mut self, key: &[u8], data: &[u8]) {
+        let mut body = vec![13];
+        put_string(&mut body, key);
+        put_string(&mut body, data);
+        body.extend_from_slice(&0u32.to_be_bytes());
+        let mut message = (body.len() as u32).to_be_bytes().to_vec();
+        message.extend_from_slice(&body);
+        self.0.write_all(&message).unwrap();
+    }
+
+    /// The reply to a request sent before: a signature or `None`.
+    fn sign_reply(&mut self) -> Option<Vec<u8>> {
+        let mut header = [0u8; 4];
+        self.0.read_exact(&mut header).unwrap();
+        let mut reply = vec![0u8; u32::from_be_bytes(header) as usize];
+        self.0.read_exact(&mut reply).unwrap();
+        match reply[0] {
+            SIGN_RESPONSE => {
+                let mut rest = &reply[1..];
+                Some(take_string(&mut rest).to_vec())
+            }
+            FAILURE => None,
+            other => panic!("unexpected reply {other}"),
+        }
+    }
+
     /// The signature blob, or `None` for `FAILURE`.
     fn sign(&mut self, key: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         let mut body = vec![13];
@@ -816,4 +843,64 @@ fn ssh_logs_in_through_the_agent_and_a_forwarded_agent_gets_nothing() {
     // The outer login was signed; nothing for the far side.
     assert_eq!(log.matches("signed \"").count(), 2, "{log}");
     assert_no_key(&log, "the agent's log");
+}
+
+/// Holds the vault's lock, as a `bur` command waiting for Touch ID does.
+struct HeldLock(std::fs::File);
+
+impl HeldLock {
+    fn take(h: &Home) -> HeldLock {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::File::open(h.local().join("lock")).unwrap();
+        // SAFETY: flock on a descriptor we own.
+        assert_eq!(unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) }, 0);
+        HeldLock(f)
+    }
+}
+
+#[test]
+fn requests_wait_for_the_vault_lock_a_few_at_a_time_and_not_for_a_client_that_left() {
+    let h = vault();
+    add_key(&h, "work", "ed25519", false);
+    ssh(&h, &["enable", "work"]).ok();
+    let agent = Agent::start(&h);
+    let key = public_of("ed25519");
+    let data = sshsig_data("git");
+
+    // While a bur command holds the lock, a request waits, then signs.
+    let held = HeldLock::take(&h);
+    let mut first = agent.client();
+    first.send_sign(&key, &data);
+    std::thread::sleep(Duration::from_millis(300));
+    // Two more may wait behind it; a fourth is refused at once.
+    let mut second = agent.client();
+    second.send_sign(&key, &data);
+    let mut third = agent.client();
+    third.send_sign(&key, &data);
+    std::thread::sleep(Duration::from_millis(300));
+    let mut fourth = agent.client();
+    let start = Instant::now();
+    assert_eq!(fourth.sign(&key, &data), None);
+    assert!(start.elapsed() < Duration::from_secs(2));
+    // One that leaves while it waits is dropped, never prompted for.
+    drop(third);
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(
+        !log_of(&h).contains("signed \""),
+        "signed while the lock was held"
+    );
+    drop(held);
+    assert!(first.sign_reply().is_some());
+    assert!(second.sign_reply().is_some());
+    wait_until(
+        "the agent logs the client that left",
+        Duration::from_secs(10),
+        || log_of(&h).contains("the program that asked has gone"),
+    );
+    let log = log_of(&h);
+    assert!(
+        log.contains("too many signature requests are already waiting"),
+        "{log}"
+    );
+    assert_eq!(log.matches("signed \"").count(), 2, "{log}");
 }
