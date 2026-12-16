@@ -24,6 +24,10 @@ encrypted vault on your Mac. The command is `bur`.
   ends it.
 - `bur run` starts a command with a project's secrets, so they stay out of
   `.env` files and shell history.
+- `bur ssh` is an SSH agent for keys kept in the vault: `ssh` and `git`
+  sign with them, and every signature asks for Touch ID, naming the key,
+  what it is for and the program asking. It signs only SSH logins and
+  git-style (SSHSIG) signatures, and gives nothing to a forwarded agent.
 - Secret values are never passed as command-line arguments and never printed
   unless you ask.
 - No account, no server, no network access.
@@ -87,6 +91,17 @@ bur check                     # verify the whole vault
 bur gc                        # remove files the vault no longer needs
 ```
 
+SSH keys (Ed25519, or ECDSA P-256 or P-384):
+
+```sh
+bur add ssh github --file private=~/.ssh/id_ed25519
+bur ssh enable github         # let the agent offer it
+bur ssh install               # launchd starts the agent when ssh asks;
+                              # prints the line to add to ~/.ssh/config
+ssh -T git@github.com         # Touch ID, then you are in
+bur ssh log                   # what the agent signed and refused, and why
+```
+
 Run `bur --help` or `bur COMMAND --help` for everything else.
 
 ## Design
@@ -102,6 +117,7 @@ Run `bur --help` or `bur COMMAND --help` for everything else.
 |---|---|
 | `crates/burrowkey-core` | Vault format, cryptography, storage, and the state machine (create, open, commit, re-key, restore, backup) |
 | `crates/burrowkey-se` | Secure Enclave sealing through a small Swift CryptoKit shim |
+| `crates/burrowkey-ssh` | The SSH agent protocol, what the agent agrees to sign, and SSH keys (no I/O) |
 | `crates/bur` | The command-line program |
 
 Cryptography: Argon2id, HKDF-SHA-256, XChaCha20-Poly1305 and HMAC-SHA-256
@@ -113,7 +129,8 @@ every storage step on a simulated filesystem, then checks the vault reopens
 in either its complete old state or its complete new state.
 
 The command-line `backup` and `restore` are also killed at every change to
-disk through the real binary, the parsers of on-disk files are fuzzed, and
+disk through the real binary, the parsers of on-disk files and of the SSH
+agent's messages are fuzzed, and
 `crates/burrowkey-core/tests/vectors/v1.json` pins the format with test
 vectors.
 

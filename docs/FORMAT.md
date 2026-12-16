@@ -9,9 +9,9 @@ What the format has been checked by. Every test count in this document and in `T
 - **Backup and install on a new Mac** (§11.9) have separate crash tests in `vault/tests/backup.rs`: 740 and 964 cases, four crash modes, a narrower oracle (§15 item 9), no failures.
 - **Tamper tests** (`vault/tests/tamper.rs`, `vault/tests/recovery.rs`) cover planted, removed, swapped and damaged files and rollbacks. `verify` (§11.7) is read-only and is covered there; it is not crash-injected.
 - **The command line** (`crates/bur/tests/crash.rs`): `bur backup`, `bur restore DIR` and `bur restore --accept-older` are killed at every change they make to disk, through the real binary, about 260 points in all. This is a killed process, not a power loss.
-- **Fuzzing.** Six `cargo-fuzz` targets (`crates/burrowkey-core/fuzz`) cover the CBOR decoder, the header parser, object and manifest envelopes, record and manifest bodies, and the local-tree files. One local run of about 51 million executions in total found no crash. CI runs every target for one minute on each push, starting from an empty corpus.
+- **Fuzzing.** Six `cargo-fuzz` targets (`crates/burrowkey-core/fuzz`) cover the CBOR decoder, the header parser, object and manifest envelopes, record and manifest bodies, and the local-tree files. One local run of about 51 million executions in total found no crash. Two more (`crates/burrowkey-ssh/fuzz`) cover the SSH agent's message parser and connection state, and the classification of data to sign: about 2.3 million executions each in one local run, no crash. CI runs every target for one minute on each push, starting from an empty corpus.
 - **Test vectors.** `crates/burrowkey-core/tests/vectors/v1.json`, pinned by the test `committed_vectors_match_the_code`.
-- **Secure Enclave.** A manual check of the sealer on real hardware (`crates/burrowkey-se/examples/manual-check.rs`), on one Mac, from Terminal: 10 of 10 steps passed. From a LaunchAgent, over SSH, after a biometric lockout and with the lid closed it is untested.
+- **Secure Enclave.** A manual check of the sealer on real hardware (`crates/burrowkey-se/examples/manual-check.rs`), on one Mac, from Terminal: 10 of 10 steps passed. The check has since gained a step for the prompt's deadline (a prompt nobody answers closes itself), not yet run as part of it; the deadline was tried on its own on the same Mac, where a 5-second deadline closed the prompt after 5.3 seconds. A prototype showed the prompt from a process started by launchd. Over SSH, after a biometric lockout and with the lid closed it is untested.
 
 §15 item 9 lists what these tests cannot show.
 
@@ -74,6 +74,8 @@ local tree:  ~/Library/Application Support/burrowkey/local/<vault_id>/
   hwm                  high-water mark (§11.1)
   pending              journal of a creation, credential change or restore in progress (§9, §11.5)
   lock                 advisory lock; every read or write of the local tree and every commit holds it
+  ssh-keys             the keys the SSH agent offers (§3.2)
+  ssh-agent.log        what the SSH agent signed and refused, with ssh-agent.log.1 the previous one (§3.2)
 ```
 
 Names are lowercase hex. A reader refuses the vault if the directory name differs from the authenticated `vault_id`, if any fixed path is a symlink, or if anything is not owned by the user. A file whose name disagrees with its content hash (headers, objects) or with its plaintext prefix (manifests: epoch, device, gen) is ignored and reported; the prefix is compared before the body is read.
@@ -89,6 +91,14 @@ Staging: every file is written in `tmp/<device_id>/`, fully synced (`F_FULLFSYNC
 An unlock with the kit never opens `secret_key.sealed`, so it cannot notice a copied local tree by failing to open it. Before using the local tree after a kit unlock, the device therefore asks the sealer, without a prompt, whether the key that sealed `secret_key.sealed` (or `secret_key.next`) exists on this hardware. If it does not, or if no sealed file is left to ask about, the device takes a new identity and continues as §11.4.
 
 A cancelled or failed Touch ID prompt is not a reason, and neither is a Touch ID key that macOS invalidated (fingerprints changed): Touch ID is then reported unavailable and the identity is kept, until the next unlock by password or kit rebuilds `se_slot`. Two machines therefore never write under the same ID.
+
+### 3.2 The SSH agent's files
+
+These are local files, outside the frozen format; nothing in the vault tree changes for the SSH agent. Both are written only by `bur` running as the user and are read without unlocking the vault.
+
+`ssh-keys` is UTF-8 text, one key per line, replaced whole under `lock` by `bur ssh enable` and `disable`, and by `edit`, `rm` and `history --restore` when they change an item it names. Each line is the item ID in 32 lowercase hex, one space, and the public key as in `authorized_keys` (algorithm, base64 of the wire form, and the item's name as the comment). A line that does not parse is skipped. The file is removed when it would be empty. The agent uses it only to choose which item to open: a signature is made only after the private key decrypted from that item has been checked to belong to the public key the client asked for.
+
+`ssh-agent.log` is appended by the agent, one line per decision: a local time to the second, then what was signed or refused, for whom and why. It holds item names, fingerprints and program names, never a key, a signature or the data signed. Each line is one append, without the lock. The file is created `0600` and opened without following links; if another user owns it, nothing is written. Past 256 KiB it is renamed to `ssh-agent.log.1`, replacing the previous one.
 
 ## 4. Keys
 
