@@ -324,6 +324,24 @@ public func bk_se_context_new(_ reason: UnsafePointer<UInt8>?, _ reasonLen: Int)
     return Unmanaged.passRetained(context).toOpaque()
 }
 
+private final class WeakContext: @unchecked Sendable {
+    weak var value: LAContext?
+    init(_ value: LAContext) { self.value = value }
+}
+
+/// Invalidates a context from `bk_se_context_new` `seconds` from now, which
+/// cancels a prompt still showing then (LocalAuthentication reports
+/// `appCancel`). Nothing happens if the context was freed first. A prompt
+/// otherwise waits for as long as nobody answers it.
+@_cdecl("bk_se_context_expire_after")
+public func bk_se_context_expire_after(_ ctx: UnsafeMutableRawPointer?, _ seconds: Double) {
+    guard let ctx, seconds > 0, seconds.isFinite else { return }
+    let context = WeakContext(Unmanaged<LAContext>.fromOpaque(ctx).takeUnretainedValue())
+    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds) {
+        context.value?.invalidate()
+    }
+}
+
 /// Invalidates and releases a context from `bk_se_context_new`.
 @_cdecl("bk_se_context_free")
 public func bk_se_context_free(_ ctx: UnsafeMutableRawPointer?) {

@@ -246,6 +246,22 @@ mod mac {
             &show(&again),
         );
 
+        // 9. A deadline cancels a prompt nobody answers (the SSH agent's).
+        pause("Step 9: a prompt will appear. Do NOT answer it; it should close by itself in 5 seconds.");
+        let s = SecureEnclaveSealer::new(REASON).with_prompt_deadline(Duration::from_secs(5));
+        let (expired, took) = timed(|| s.try_open(&presence));
+        let ok = matches!(&expired, Err(e) if e.kind == SealError::Cancelled)
+            && took >= Duration::from_secs(4)
+            && took < Duration::from_secs(15);
+        t.record(
+            "9 an unanswered prompt is cancelled at its deadline",
+            ok,
+            Some(took),
+            &show(&expired),
+        );
+        let closed = yes("Did the prompt close by itself?");
+        t.record("9b the prompt closed without you", closed, None, "");
+
         println!("{} PASS, {} FAIL, {} SKIP", t.pass, t.fail, t.skip);
         i32::from(t.fail > 0)
     }

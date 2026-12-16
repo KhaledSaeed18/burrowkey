@@ -122,6 +122,7 @@ pub(crate) fn probe_shows_key(f: &Failure) -> bool {
 /// once. Use one sealer per command, not one per long-lived process.
 pub struct SecureEnclaveSealer {
     reason: String,
+    prompt_deadline: Option<std::time::Duration>,
     session: Mutex<Option<Context>>,
     last_error: Mutex<Option<SeError>>,
 }
@@ -147,9 +148,19 @@ impl SecureEnclaveSealer {
     pub fn new(reason: impl Into<String>) -> Self {
         SecureEnclaveSealer {
             reason: reason.into(),
+            prompt_deadline: None,
             session: Mutex::new(None),
             last_error: Mutex::new(None),
         }
+    }
+
+    /// Cancels a prompt nobody has answered `deadline` after it appeared;
+    /// the open then fails as cancelled. Without one a prompt waits for as
+    /// long as it takes. For a process with nobody to ask in a terminal,
+    /// such as the SSH agent.
+    pub fn with_prompt_deadline(mut self, deadline: std::time::Duration) -> Self {
+        self.prompt_deadline = Some(deadline);
+        self
     }
 
     /// Whether this Mac has a Secure Enclave. Without one nothing can be
@@ -220,10 +231,12 @@ impl SecureEnclaveSealer {
         let (se_pub, secret) = {
             let mut session = lock(&self.session);
             if session.is_none() {
-                *session = Some(
-                    Context::new(&self.reason)
-                        .ok_or(SeError::new(SealError::Failed, Reason::Os(Status::Other)))?,
-                );
+                let ctx = Context::new(&self.reason)
+                    .ok_or(SeError::new(SealError::Failed, Reason::Os(Status::Other)))?;
+                if let Some(deadline) = self.prompt_deadline {
+                    ctx.expire_after(deadline);
+                }
+                *session = Some(ctx);
             }
             let ctx = session.as_ref().expect("set above");
             ffi::agree(ctx, p.rep, &p.eph_pub)

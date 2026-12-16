@@ -54,6 +54,7 @@ unsafe extern "C" {
     ) -> i32;
     fn bk_se_context_new(reason: *const u8, reason_len: usize) -> *mut c_void;
     fn bk_se_context_free(ctx: *mut c_void);
+    fn bk_se_context_expire_after(ctx: *mut c_void, seconds: f64);
 }
 
 /// What the shim reports. Mirrors the `BK_*` constants in the shim.
@@ -298,6 +299,14 @@ impl Context {
         // read during the call; the shim copies it into a Swift String.
         let raw = unsafe { bk_se_context_new(reason.as_ptr(), reason.len()) };
         NonNull::new(raw).map(Context)
+    }
+
+    /// Cancels a prompt through this context still showing `after` from
+    /// now: the operation waiting on it fails as cancelled by the system.
+    pub(crate) fn expire_after(&self, after: std::time::Duration) {
+        // SAFETY: `self.0` is a retained LAContext owned by `self`; the shim
+        // keeps only a weak reference to it past this call.
+        unsafe { bk_se_context_expire_after(self.0.as_ptr(), after.as_secs_f64()) };
     }
 }
 
