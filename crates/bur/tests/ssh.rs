@@ -846,7 +846,9 @@ fn ssh_logs_in_through_the_agent_and_a_forwarded_agent_gets_nothing() {
 }
 
 /// Holds the vault's lock, as a `bur` command waiting for Touch ID does.
-struct HeldLock(std::fs::File);
+struct HeldLock {
+    _file: std::fs::File,
+}
 
 impl HeldLock {
     fn take(h: &Home) -> HeldLock {
@@ -854,7 +856,7 @@ impl HeldLock {
         let f = std::fs::File::open(h.local().join("lock")).unwrap();
         // SAFETY: flock on a descriptor we own.
         assert_eq!(unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) }, 0);
-        HeldLock(f)
+        HeldLock { _file: f }
     }
 }
 
