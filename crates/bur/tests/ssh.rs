@@ -671,3 +671,149 @@ fn a_test_build_cannot_be_installed_and_status_says_so() {
     let r = ssh(&h, &["frobnicate"]);
     assert_eq!(r.code, Some(2));
 }
+
+/// An `sshd` of the user's own on localhost, for logins through the agent.
+/// `None` (the test is skipped) where one cannot be started.
+struct Sshd {
+    child: Child,
+    port: u16,
+    dir: PathBuf,
+}
+
+impl Sshd {
+    fn start(dir: &Path, authorized: &str) -> Option<Sshd> {
+        if !Path::new("/usr/sbin/sshd").exists() {
+            return None;
+        }
+        std::fs::create_dir_all(dir).unwrap();
+        let host_key = dir.join("host_key");
+        let made = Command::new("/usr/bin/ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "test host", "-f"])
+            .arg(&host_key)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        std::fs::write(dir.join("authorized_keys"), authorized).unwrap();
+        // A free port: bind, read it, let go.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let config = format!(
+            "ListenAddress 127.0.0.1\nPort {port}\nHostKey {}\nPidFile {}\nAuthorizedKeysFile {}\n\
+             StrictModes no\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
+             AllowAgentForwarding yes\nPubkeyAuthentication yes\n",
+            host_key.display(),
+            dir.join("sshd.pid").display(),
+            dir.join("authorized_keys").display()
+        );
+        std::fs::write(dir.join("sshd_config"), config).unwrap();
+        let child = Command::new("/usr/sbin/sshd")
+            .args(["-D", "-e", "-f"])
+            .arg(dir.join("sshd_config"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(dir.join("sshd.log")).unwrap())
+            .spawn()
+            .ok()?;
+        let mut sshd = Sshd {
+            child,
+            port,
+            dir: dir.to_path_buf(),
+        };
+        let start = Instant::now();
+        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            if start.elapsed() > Duration::from_secs(10) || sshd.child.try_wait().ok()?.is_some() {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Some(sshd)
+    }
+
+    fn ssh_args(&self, extra: &[&str], command: &str) -> Vec<String> {
+        let mut args: Vec<String> = [
+            "-F",
+            "/dev/null",
+            "-o",
+            "IdentitiesOnly=no",
+            // Never the user's own keys: ssh finds those by the passwd
+            // entry, not by HOME.
+            "-o",
+            "IdentityFile=none",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        args.push("-o".into());
+        args.push(format!(
+            "UserKnownHostsFile={}",
+            self.dir.join("known_hosts").display()
+        ));
+        args.extend(extra.iter().map(|s| s.to_string()));
+        args.extend(["-p".into(), self.port.to_string(), "127.0.0.1".into()]);
+        args.push(command.into());
+        args
+    }
+}
+
+impl Drop for Sshd {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn ssh_logs_in_through_the_agent_and_a_forwarded_agent_gets_nothing() {
+    let h = vault();
+    add_key(&h, "login-key", "ed25519", false);
+    ssh(&h, &["enable", "login-key"]).ok();
+    let agent = Agent::start(&h);
+    let Some(sshd) = Sshd::start(&h.root.join("sshd"), &vector_text("ed25519.pub")) else {
+        eprintln!("skipped: no sshd could be started on localhost");
+        return;
+    };
+
+    let args = sshd.ssh_args(&[], "echo logged-in");
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let r = agent.tool(&h, "/usr/bin/ssh", &args);
+    assert!(
+        r.out.contains("logged-in"),
+        "ssh failed: {}\nsshd: {}",
+        r.err,
+        std::fs::read_to_string(sshd.dir.join("sshd.log")).unwrap_or_default()
+    );
+    let log = log_of(&h);
+    assert!(log.contains("to log in to 127.0.0.1 as "), "{log}");
+    assert!(log.contains("for ssh"), "{log}");
+    assert_eq!(log.matches("signed \"").count(), 1, "{log}");
+
+    // ssh -A: the far side sees an agent with no keys, and its own ssh
+    // back to here cannot log in with ours.
+    let nested = format!(
+        "ssh-add -L; ssh -F /dev/null -o IdentityFile=none -o BatchMode=yes -o StrictHostKeyChecking=no \
+         -o UserKnownHostsFile=/dev/null -p {} 127.0.0.1 echo nested-in",
+        sshd.port
+    );
+    let args = sshd.ssh_args(&["-A"], &nested);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let r = agent.tool(&h, "/usr/bin/ssh", &args);
+    assert!(
+        r.out.contains("The agent has no identities")
+            || r.err.contains("The agent has no identities"),
+        "out: {}\nerr: {}",
+        r.out,
+        r.err
+    );
+    assert!(!r.out.contains("nested-in"), "{}", r.out);
+    let log = log_of(&h);
+    // The outer login was signed; nothing for the far side.
+    assert_eq!(log.matches("signed \"").count(), 2, "{log}");
+    assert_no_key(&log, "the agent's log");
+}
