@@ -9,8 +9,8 @@ encrypted vault on your Mac. The command is `bur`.
 > **Status: early release (0.2), not ready to be the only copy of your
 > secrets.** The cryptographic design has not been reviewed by a
 > cryptographer, and Touch ID has been tested on one Mac, from Terminal
-> only. The vault format is frozen as of v0.1.0. Keep a backup and your
-> Emergency Kit.
+> and from the SSH agent. The vault format is frozen as of v0.1.0. Keep a
+> backup and your Emergency Kit.
 
 ## What it does
 
@@ -28,6 +28,7 @@ encrypted vault on your Mac. The command is `bur`.
   sign with them, and every signature asks for Touch ID, naming the key,
   what it is for and the program asking. It signs only SSH logins and
   git-style (SSHSIG) signatures, and gives nothing to a forwarded agent.
+  It is on `main` and not yet in a release.
 - Secret values are never passed as command-line arguments and never printed
   unless you ask.
 - No account, no server, no network access.

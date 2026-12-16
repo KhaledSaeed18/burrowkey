@@ -39,6 +39,9 @@ prefer otherwise.
 - Secrets leaking through process arguments, logs, error messages, temporary
   files or the clipboard beyond what the documentation states.
 - Memory-safety faults and parser faults on untrusted vault files.
+- Getting the SSH agent (`bur ssh`) to sign without a Touch ID prompt, to
+  sign anything other than an SSH login or a git-style (SSHSIG) signature,
+  to sign through a forwarded agent, or to reveal a private key.
 
 ## Out of scope
 
