@@ -20,6 +20,7 @@ mod cmd_init;
 mod cmd_items;
 mod cmd_key;
 mod cmd_run;
+mod cmd_ssh;
 mod cmd_unlock;
 mod device;
 mod dotenv;
@@ -32,6 +33,8 @@ mod model;
 mod paths;
 mod project_file;
 mod session;
+mod ssh_agent;
+mod ssh_keys;
 mod term;
 mod time;
 mod totp;
@@ -53,6 +56,8 @@ Daily:
   ls [TEXT]             List and search items; never shows a secret
   edit NAME             Change an item (--set FIELD, --unset FIELD)
   run -- COMMAND        Run a command with a project's secrets
+  ssh enable NAME       Let ssh and git sign with an SSH key from the vault
+                        (Touch ID for every signature); see `bur ssh --help`
   unlock                Unlock once for this terminal: the commands after it
                         need no touch (10 minutes idle, 8 hours at most)
   lock                  Lock this terminal again now; --all locks every one
@@ -163,7 +168,10 @@ fn dispatch(argv: &[OsString]) -> Result<u8> {
         "unlock" => cmd_unlock::unlock(rest, sealer),
         "lock" => cmd_unlock::lock(rest),
         // Not a command for people: `bur unlock` starts its agent this way.
+        "ssh" => cmd_ssh::run(rest, sealer),
         agent::AGENT_COMMAND => Ok(agent::serve()),
+        // Not a command for people either: launchd starts the SSH agent so.
+        ssh_agent::AGENT_COMMAND => Ok(ssh_agent::serve()),
         other => Err(CliError::usage(format!(
             "Unknown command {other:?}. See `bur --help`."
         ))),

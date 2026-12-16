@@ -151,6 +151,32 @@ pub fn public_key_from_openssh(line: &str) -> Result<Vec<u8>, KeyError> {
     key.to_bytes().map_err(|_| KeyError::Malformed)
 }
 
+/// A public key in `authorized_keys` form, with any comment: its wire form
+/// and the comment, if it is a supported type.
+pub fn public_key_line_parts(line: &str) -> Result<(Vec<u8>, String), KeyError> {
+    let key = PublicKey::from_openssh(line.trim()).map_err(|_| KeyError::Malformed)?;
+    let alg = key.algorithm();
+    if !supported(&alg) {
+        return Err(KeyError::Unsupported(alg.as_str().to_owned()));
+    }
+    let comment = key.comment().as_str_lossy().to_owned();
+    Ok((key.to_bytes().map_err(|_| KeyError::Malformed)?, comment))
+}
+
+/// A public key in wire form written as an `authorized_keys` line with
+/// `comment`, or `None` if it is not a public key.
+pub fn public_key_line(public_key: &[u8], comment: &str) -> Option<String> {
+    let mut key = PublicKey::from_bytes(public_key).ok()?;
+    key.set_comment(comment);
+    key.to_openssh().ok()
+}
+
+/// The SSH name of a public key in wire form: `ssh-ed25519`, ...
+pub fn algorithm_of(public_key: &[u8]) -> Option<String> {
+    let key = PublicKey::from_bytes(public_key).ok()?;
+    Some(key.algorithm().as_str().to_owned())
+}
+
 /// The `SHA256:...` fingerprint of a public key in wire form.
 pub fn fingerprint(public_key: &[u8]) -> Option<String> {
     let key = PublicKey::from_bytes(public_key).ok()?;

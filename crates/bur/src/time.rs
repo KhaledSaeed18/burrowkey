@@ -11,6 +11,15 @@ pub fn now() -> u64 {
 
 /// `YYYY-MM-DD HH:MM` in local time.
 pub fn format_local(unix: u64) -> String {
+    format_local_with(unix, false)
+}
+
+/// `YYYY-MM-DD HH:MM:SS` in local time.
+pub fn format_local_seconds(unix: u64) -> String {
+    format_local_with(unix, true)
+}
+
+fn format_local_with(unix: u64, seconds: bool) -> String {
     let t = libc::time_t::try_from(unix).unwrap_or(libc::time_t::MAX);
     // SAFETY: localtime_r writes into `tm` and reads only `t`.
     unsafe {
@@ -18,13 +27,18 @@ pub fn format_local(unix: u64) -> String {
         if libc::localtime_r(&t, &mut tm).is_null() {
             return format!("@{unix}");
         }
-        format!(
+        let minutes = format!(
             "{:04}-{:02}-{:02} {:02}:{:02}",
             tm.tm_year + 1900,
             tm.tm_mon + 1,
             tm.tm_mday,
             tm.tm_hour,
             tm.tm_min
-        )
+        );
+        if seconds {
+            format!("{minutes}:{:02}", tm.tm_sec)
+        } else {
+            minutes
+        }
     }
 }

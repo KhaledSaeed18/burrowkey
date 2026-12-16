@@ -191,3 +191,20 @@ fn debug_output_shows_no_secret() {
     assert!(shown.contains("SHA256:hHC7VGFpz1FX0gpWq8hPegBSvwR+yvE33xuAPbhi6rE"));
     assert!(!shown.to_lowercase().contains("private"), "{shown}");
 }
+
+#[test]
+fn public_key_lines_carry_a_comment_with_spaces() {
+    use burrowkey_ssh::key::{algorithm_of, public_key_line, public_key_line_parts};
+    for name in ["ed25519", "ecdsa-p256", "ecdsa-p384"] {
+        let blob = public(name);
+        let line = public_key_line(&blob, "myapp/deploy key").unwrap();
+        assert!(!line.contains('\n'), "{line}");
+        let (back, comment) = public_key_line_parts(&line).unwrap();
+        assert_eq!((back, comment.as_str()), (blob.clone(), "myapp/deploy key"));
+        assert_eq!(
+            algorithm_of(&blob).as_deref(),
+            Some(line.split(' ').next().unwrap())
+        );
+    }
+    assert_eq!(public_key_line(b"junk", "x"), None);
+}

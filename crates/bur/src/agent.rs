@@ -209,7 +209,7 @@ impl Timer {
     }
 }
 
-fn euid() -> libc::uid_t {
+pub(crate) fn euid() -> libc::uid_t {
     // SAFETY: geteuid has no preconditions.
     unsafe { libc::geteuid() }
 }
@@ -228,14 +228,14 @@ pub fn session_alive(sid: i32) -> bool {
     sid > 0 && unsafe { libc::getsid(sid) } == sid
 }
 
-fn peer_uid(fd: RawFd) -> Option<libc::uid_t> {
+pub(crate) fn peer_uid(fd: RawFd) -> Option<libc::uid_t> {
     let mut uid: libc::uid_t = 0;
     let mut gid: libc::gid_t = 0;
     // SAFETY: getpeereid writes the two values we pass.
     (unsafe { libc::getpeereid(fd, &mut uid, &mut gid) } == 0).then_some(uid)
 }
 
-fn peer_pid(fd: RawFd) -> Option<libc::pid_t> {
+pub(crate) fn peer_pid(fd: RawFd) -> Option<libc::pid_t> {
     let mut pid: libc::pid_t = 0;
     let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
     // SAFETY: getsockopt writes at most `len` bytes into `pid`.
@@ -266,7 +266,7 @@ fn executable_of(pid: libc::pid_t) -> Option<(u64, u64)> {
 
 /// The per-user temporary directory macOS assigns (not `$TMPDIR`, which
 /// anything can set).
-fn user_temp_dir() -> Option<PathBuf> {
+pub(crate) fn user_temp_dir() -> Option<PathBuf> {
     let mut buf = vec![0u8; 1024];
     // SAFETY: confstr writes at most the buffer's length into it.
     let n = unsafe {
@@ -333,7 +333,7 @@ fn check_dir(dir: &Path) -> DirCheck {
 
 fn refused_dir(dir: &Path, why: &str) -> String {
     format!(
-        "Refusing to use {} for an unlocked session: {why}. Remove that folder and run `bur unlock` again.",
+        "Refusing to use {} for a socket: {why}. Remove that folder and try again.",
         dir.display()
     )
 }
@@ -341,6 +341,14 @@ fn refused_dir(dir: &Path, why: &str) -> String {
 /// Creates the socket directory (0700) if needed and checks it.
 pub fn prepare_dir(base: &Path) -> Result<PathBuf> {
     let dir = socket_dir(base)?;
+    private_dir(&dir)?;
+    Ok(dir)
+}
+
+/// Creates `dir` (0700) if needed and checks that only the user can enter
+/// it: a real directory, not a link, owned by the user.
+pub(crate) fn private_dir(dir: &Path) -> Result<()> {
+    let dir = dir.to_path_buf();
     match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
@@ -352,7 +360,7 @@ pub fn prepare_dir(base: &Path) -> Result<PathBuf> {
         }
     }
     match check_dir(&dir) {
-        DirCheck::Private => Ok(dir),
+        DirCheck::Private => Ok(()),
         DirCheck::Missing => Err(CliError::fail(format!(
             "Could not create {}.",
             dir.display()

@@ -14,7 +14,7 @@ use crate::errors::{CliError, Result};
 use crate::model::{self, Addr, Kind, Scope};
 use crate::session::{self, Ctx, OpenVault};
 use crate::term::{self, Prompter, MAX_VALUE};
-use crate::{clipboard, editor, gen, paths, time, totp};
+use crate::{clipboard, editor, gen, paths, ssh_keys, time, totp};
 
 pub type Sealer<D> = fn(&Path, &VaultId) -> Result<D>;
 
@@ -991,6 +991,7 @@ pub fn edit<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8>
             .any(|f| matches!(f.value, FieldValue::Otp(_)));
     let change = cur.change(Some(item.clone()))?;
     commit(&mut v, &change)?;
+    ssh_keys::after_change(&ctx.parts.local_tree, entry.item_id, Some(&item));
     if added_otp {
         otp_warning(&item);
     }
@@ -1039,6 +1040,7 @@ pub fn rm<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<u8> {
     let cur = current(&v, &entry)?;
     let change = cur.change(None)?;
     commit(&mut v, &change)?;
+    ssh_keys::after_change(&ctx.parts.local_tree, entry.item_id, None);
     eprintln!("Deleted {shown}. `bur history {shown} --restore` brings it back.");
     Ok(0)
 }
@@ -1149,12 +1151,13 @@ pub fn history<D: DeviceSealer>(argv: &[OsString], sealer: Sealer<D>) -> Result<
     // The base is the current head (the deletion, for a deleted item).
     let heads: Vec<RevId> = entry.heads.iter().map(|h| h.rev_id).collect();
     let change = if heads.len() > 1 {
-        Change::resolve(entry.item_id, heads, Some(item)).map_err(random_err)?
+        Change::resolve(entry.item_id, heads, Some(item.clone())).map_err(random_err)?
     } else {
         let head = revs.last().expect("an entry has a head");
-        Change::edit(head, item).map_err(random_err)?
+        Change::edit(head, item.clone()).map_err(random_err)?
     };
     commit(&mut v, &change)?;
+    ssh_keys::after_change(&ctx.parts.local_tree, entry.item_id, Some(&item));
     eprintln!(
         "Restored revision {} of {shown} as its current version.",
         index + 1
