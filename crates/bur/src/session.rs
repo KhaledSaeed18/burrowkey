@@ -162,6 +162,52 @@ pub fn open_with_session<D: DeviceSealer>(ctx: &Ctx<D>) -> Option<OpenVault<'_, 
     }
 }
 
+/// Why [`open_touch_id_only`] did not open the vault.
+#[derive(Debug)]
+pub enum NotOpened {
+    /// The prompt was cancelled, failed, or nobody answered it in time.
+    Cancelled,
+    /// Touch ID cannot open the vault now: it needs the master password or
+    /// the Emergency Kit, typed in a terminal (a new Mac, a credential
+    /// change to finish, Touch ID turned off or its fingerprints changed).
+    NeedsTerminal,
+    /// Anything else, in a sentence.
+    Failed(String),
+}
+
+/// Opens with Touch ID and nothing else: for the SSH agent, which has no
+/// terminal to ask for a password on. Never prompts in a terminal and
+/// never repairs what needs one.
+/// Also returns, as sentences, what the open did or found on the way (the
+/// notes a command prints), for a caller without a terminal to record.
+pub fn open_touch_id_only<D: DeviceSealer>(
+    ctx: &Ctx<D>,
+) -> std::result::Result<(OpenVault<'_, D>, Vec<String>), NotOpened> {
+    let parts = &ctx.parts;
+    match inspect(parts) {
+        Ok(Inspection::Ready { touch_id: true }) => {}
+        Ok(_) => return Err(NotOpened::NeedsTerminal),
+        Err(e) => return Err(NotOpened::Failed(vault_sentence(&e))),
+    }
+    match Vault::open(parts, Unlock::TouchId, OpenOptions::at(time::now())) {
+        Ok((v, report)) => {
+            let mut notes: Vec<String> = report.notices.iter().map(notice_sentence).collect();
+            if report.mode == Mode::ReadOnly && notes.is_empty() {
+                notes.push("the vault is open read-only.".into());
+            }
+            Ok((v, notes))
+        }
+        Err(VaultError::PromptCancelled) => Err(NotOpened::Cancelled),
+        Err(
+            VaultError::TouchIdUnavailable
+            | VaultError::NeedsPasswordOrKit
+            | VaultError::NeedsKitCode(_)
+            | VaultError::ReKeyedElsewhere,
+        ) => Err(NotOpened::NeedsTerminal),
+        Err(e) => Err(NotOpened::Failed(vault_sentence(&e))),
+    }
+}
+
 /// Opens with `given` (one attempt), or with Touch ID first when
 /// `touch_id_first` and this Mac has it.
 pub fn open_with<'p, D: DeviceSealer>(

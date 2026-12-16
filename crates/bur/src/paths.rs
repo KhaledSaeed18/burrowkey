@@ -126,7 +126,7 @@ pub fn parse_vault_id(s: &str) -> Option<VaultId> {
 }
 
 /// `$HOME` if it is an absolute path, else the password database entry.
-fn home_dir() -> Result<PathBuf> {
+pub fn home_dir() -> Result<PathBuf> {
     if let Some(h) = std::env::var_os("HOME") {
         let p = PathBuf::from(h);
         if p.is_absolute() {

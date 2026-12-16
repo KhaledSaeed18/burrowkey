@@ -28,6 +28,7 @@ test-crash-points = ["burrowkey-core/test-crash-points"]
 
 [dependencies]
 burrowkey-core = { path = "../burrowkey-core" }
+burrowkey-ssh = { path = "../burrowkey-ssh" }
 libc = "0.2"
 zeroize = "1"
 

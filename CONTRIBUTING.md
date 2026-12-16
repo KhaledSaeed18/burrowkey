@@ -12,7 +12,7 @@ small, careful changes are the most useful.
 
 ## Setup
 
-You need macOS 26 or later, Rust 1.85 or later, and the Xcode Command Line
+You need macOS 26 or later, Rust 1.89 or later, and the Xcode Command Line
 Tools.
 
 ```sh
@@ -35,8 +35,8 @@ the policy is `deny.toml`) and every fuzz target for one minute.
   serialization framework.
 - **No new `unsafe`** unless there is no alternative; each block needs a
   `SAFETY` comment.
-- **No panics on untrusted input.** Vault files and command-line input are
-  untrusted.
+- **No panics on untrusted input.** Vault files, command-line input and
+  messages to the SSH agent are untrusted.
 - **Secrets stay secret.** They are wiped on drop, never appear in `Debug`
   output, error messages, logs or process arguments.
 - **Vault procedures need crash tests.** A change to create, open, commit,

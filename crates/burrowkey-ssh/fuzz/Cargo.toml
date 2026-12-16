@@ -1,0 +1,30 @@
+[package]
+name = "burrowkey-ssh-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.burrowkey-ssh]
+path = ".."
+
+[workspace]
+
+[[bin]]
+name = "agent_session"
+path = "fuzz_targets/agent_session.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "signed_data"
+path = "fuzz_targets/signed_data.rs"
+test = false
+doc = false
+bench = false

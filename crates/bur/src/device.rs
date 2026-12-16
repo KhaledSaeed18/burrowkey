@@ -31,6 +31,35 @@ pub fn platform_sealer(_base: &Path, _vault_id: &VaultId) -> Result<impl DeviceS
     Ok(SecureEnclaveSealer::new("unlock your burrowkey vault"))
 }
 
+/// The SSH agent's sealer: its prompt says what is being signed, and a
+/// prompt nobody answers is cancelled after `deadline`.
+#[cfg(all(target_os = "macos", not(feature = "insecure-file-sealer")))]
+pub fn agent_sealer(
+    _base: &Path,
+    _vault_id: &VaultId,
+    reason: String,
+    deadline: std::time::Duration,
+) -> Result<impl DeviceSealer> {
+    use burrowkey_se::SecureEnclaveSealer;
+    if !SecureEnclaveSealer::is_available() {
+        return Err(crate::errors::CliError::fail(
+            "This Mac has no Secure Enclave, which bur needs to protect the vault's Secret Key.",
+        ));
+    }
+    Ok(SecureEnclaveSealer::new(reason).with_prompt_deadline(deadline))
+}
+
+/// Other builds have no prompt: the agent uses the platform sealer.
+#[cfg(not(all(target_os = "macos", not(feature = "insecure-file-sealer"))))]
+pub fn agent_sealer(
+    base: &Path,
+    vault_id: &VaultId,
+    _reason: String,
+    _deadline: std::time::Duration,
+) -> Result<impl DeviceSealer> {
+    platform_sealer(base, vault_id)
+}
+
 #[cfg(all(not(target_os = "macos"), not(feature = "insecure-file-sealer")))]
 pub fn platform_sealer(_base: &Path, _vault_id: &VaultId) -> Result<impl DeviceSealer> {
     Err::<NoSealer, _>(crate::errors::CliError::fail(

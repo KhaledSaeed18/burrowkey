@@ -1,11 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/burrowkey-core", "crates/bur", "crates/burrowkey-se"]
+members = ["crates/burrowkey-core", "crates/bur", "crates/burrowkey-se", "crates/burrowkey-ssh"]
 
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "Apache-2.0"
 publish = false
 
