@@ -555,5 +555,19 @@ mod tests {
                 .and_then(|s| s.split("</string>").next()),
             Some("/opt/homebrew/bin/bur")
         );
+        // A property list launchd can read, whatever the path holds.
+        let file = std::env::temp_dir().join(format!("bur-plist-{}.plist", std::process::id()));
+        std::fs::write(&file, &p).unwrap();
+        let lint = std::process::Command::new("/usr/bin/plutil")
+            .arg("-lint")
+            .arg(&file)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&file);
+        assert!(
+            lint.status.success(),
+            "{}",
+            String::from_utf8_lossy(&lint.stdout)
+        );
     }
 }
